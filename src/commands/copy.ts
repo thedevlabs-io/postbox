@@ -20,16 +20,16 @@ export async function copyAsCode(store: Store, request: RequestDef): Promise<voi
   try {
     safe = buildPair(request, scope).safe;
   } catch {
-    void vscode.window.showErrorMessage("Dispatch: that URL isn't valid yet.");
+    void vscode.window.showErrorMessage("Postbox: that URL isn't valid yet.");
     return;
   }
   await vscode.env.clipboard.writeText(generate(picked.id, safe));
   void vscode.window.showInformationMessage(
-    `Dispatch: copied as ${picked.label}. Secret values are left as {{placeholders}}.`
+    `Postbox: copied as ${picked.label}. Secret values are left as {{placeholders}}.`
   );
 }
 
 export async function copyResponse(text: string): Promise<void> {
   await vscode.env.clipboard.writeText(text);
-  void vscode.window.setStatusBarMessage("Dispatch: response copied", 2000);
+  void vscode.window.setStatusBarMessage("Postbox: response copied", 2000);
 }

@@ -10,6 +10,6 @@ docs/PUBLISHING.md
 
 # Local scratch: exported collections often contain real endpoints
 *-export.json
-dispatch-export.json
+postbox-export.json
 
 CLAUDE.local.md

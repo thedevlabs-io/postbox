@@ -1,4 +1,4 @@
-// ABOUTME: Activation for Dispatch — wires the store, the sidebar trees and every command.
+// ABOUTME: Activation for Postbox — wires the store, the sidebar trees and every command.
 // ABOUTME: Behaviour lives in commands/ and pipeline/; this file only connects things.
 
 import * as vscode from "vscode";
@@ -56,12 +56,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const entryFor = (id: string) => store.historyEntries.find((e) => e.id === id);
 
   context.subscriptions.push(
-    vscode.window.registerTreeDataProvider("dispatch.spaces", spaces),
-    vscode.window.registerTreeDataProvider("dispatch.history", history),
+    vscode.window.registerTreeDataProvider("postbox.spaces", spaces),
+    vscode.window.registerTreeDataProvider("postbox.history", history),
 
-    vscode.commands.registerCommand("dispatch.openRequest", openRequest),
+    vscode.commands.registerCommand("postbox.openRequest", openRequest),
 
-    vscode.commands.registerCommand("dispatch.openHistory", (arg: string | HistoryNode) => {
+    vscode.commands.registerCommand("postbox.openHistory", (arg: string | HistoryNode) => {
       const id = typeof arg === "string" ? arg : arg.entryId;
       const entry = entryFor(id);
       if (entry) {
@@ -69,18 +69,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
     }),
 
-    vscode.commands.registerCommand("dispatch.runAgain", (node?: HistoryNode) => {
+    vscode.commands.registerCommand("postbox.runAgain", (node?: HistoryNode) => {
       const entry = node ? entryFor(node.entryId) : store.historyEntries[0];
       if (entry) {
         void runAgain(store, entry, openRequest);
       }
     }),
 
-    vscode.commands.registerCommand("dispatch.newSpace", async () => {
+    vscode.commands.registerCommand("postbox.newSpace", async () => {
       await createSpace(store);
     }),
 
-    vscode.commands.registerCommand("dispatch.newRequest", async (node?: SpaceNode) => {
+    vscode.commands.registerCommand("postbox.newRequest", async (node?: SpaceNode) => {
       const spaceId = node?.spaceId ?? (await pickSpace(store));
       if (!spaceId) {
         return;
@@ -91,14 +91,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
     }),
 
-    vscode.commands.registerCommand("dispatch.rename", async (node?: SpaceNode | RequestNode) => {
+    vscode.commands.registerCommand("postbox.rename", async (node?: SpaceNode | RequestNode) => {
       const id = node instanceof SpaceNode ? node.spaceId : node?.requestId;
       if (id) {
         await renameNode(store, id);
       }
     }),
 
-    vscode.commands.registerCommand("dispatch.delete", async (node?: SpaceNode | RequestNode) => {
+    vscode.commands.registerCommand("postbox.delete", async (node?: SpaceNode | RequestNode) => {
       if (node instanceof SpaceNode) {
         for (const request of store.requestsIn(node.spaceId)) {
           RequestPanel.close(request.id);
@@ -111,24 +111,24 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
     }),
 
-    vscode.commands.registerCommand("dispatch.editVariables", async (node?: SpaceNode) => {
+    vscode.commands.registerCommand("postbox.editVariables", async (node?: SpaceNode) => {
       const spaceId = node?.spaceId ?? (await pickSpace(store));
       if (spaceId) {
         await openVariables(store, spaceId);
       }
     }),
 
-    vscode.commands.registerCommand("dispatch.editGlobals", () =>
+    vscode.commands.registerCommand("postbox.editGlobals", () =>
       openVariables(store, GLOBAL_SCOPE)
     ),
 
-    vscode.commands.registerCommand("dispatch.clearHistory", () => clearHistory(store)),
-    vscode.commands.registerCommand("dispatch.export", () => exportSpaces(store)),
-    vscode.commands.registerCommand("dispatch.exportSpace", (node?: SpaceNode) =>
+    vscode.commands.registerCommand("postbox.clearHistory", () => clearHistory(store)),
+    vscode.commands.registerCommand("postbox.export", () => exportSpaces(store)),
+    vscode.commands.registerCommand("postbox.exportSpace", (node?: SpaceNode) =>
       exportSpaces(store, node?.spaceId)
     ),
-    vscode.commands.registerCommand("dispatch.import", () => importSpaces(store)),
-    vscode.commands.registerCommand("dispatch.refresh", () => store.load()),
+    vscode.commands.registerCommand("postbox.import", () => importSpaces(store)),
+    vscode.commands.registerCommand("postbox.refresh", () => store.load()),
 
     new vscode.Disposable(() => VariablesPanel.close())
   );

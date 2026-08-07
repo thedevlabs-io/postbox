@@ -32,7 +32,7 @@ export class RequestNode extends vscode.TreeItem {
     this.id = requestId;
     this.iconPath = new vscode.ThemeIcon("symbol-method");
     this.command = {
-      command: "dispatch.openRequest",
+      command: "postbox.openRequest",
       title: "Open",
       arguments: [requestId],
     };

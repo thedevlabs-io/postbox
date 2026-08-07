@@ -10,7 +10,7 @@ import { baseStyles } from "./style";
 export class HistoryView {
   static show(entry: HistoryEntry, onRunAgain: (entry: HistoryEntry) => void): void {
     const panel = vscode.window.createWebviewPanel(
-      "dispatch.history",
+      "postbox.history",
       `${entry.method} ${entry.name}`,
       vscode.ViewColumn.Active,
       { enableScripts: true }

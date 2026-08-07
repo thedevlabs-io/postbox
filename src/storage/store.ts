@@ -16,7 +16,7 @@ import type { Scope } from "../core/vars";
 
 const WORKSPACE_FILE = "workspace.json";
 const HISTORY_FILE = "history.json";
-const SECRET_PREFIX = "dispatch.secret.";
+const SECRET_PREFIX = "postbox.secret.";
 export const GLOBAL_SCOPE = "global";
 
 function secretKey(scopeId: string, key: string): string {
@@ -237,7 +237,7 @@ export class Store {
   }
 
   async addHistory(entry: HistoryEntry): Promise<void> {
-    const max = vscode.workspace.getConfiguration().get<number>("dispatch.history.maxEntries", 100);
+    const max = vscode.workspace.getConfiguration().get<number>("postbox.history.maxEntries", 100);
     this.history = [entry, ...this.history].slice(0, Math.max(1, max));
     await this.writeJson(HISTORY_FILE, this.history);
     this.changed.fire();

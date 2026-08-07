@@ -15,7 +15,7 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
     if (panel) {
       panel.fail(message);
     } else {
-      void vscode.window.showErrorMessage(`Dispatch: ${message}`);
+      void vscode.window.showErrorMessage(`Postbox: ${message}`);
     }
   };
 
@@ -33,8 +33,8 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
 
   panel?.pending();
   const config = vscode.workspace.getConfiguration();
-  const timeoutMs = config.get<number>("dispatch.request.timeoutMs", 30000);
-  const keepBody = config.get<boolean>("dispatch.history.storeResponseBodies", true);
+  const timeoutMs = config.get<number>("postbox.request.timeoutMs", 30000);
+  const keepBody = config.get<boolean>("postbox.history.storeResponseBodies", true);
 
   const entry: HistoryEntry = {
     id: store.newHistoryId(),

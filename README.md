@@ -1,6 +1,6 @@
-# Dispatch
+# Postbox
 
-<img src="media/icon.png" width="96" align="right" alt="Dispatch logo" />
+<img src="media/icon.png" width="96" align="right" alt="Postbox logo" />
 
 A [thedevlabs-io](https://github.com/thedevlabs-io) VS Code extension: an API
 client that lives in your editor. Group requests into **spaces**, share values
@@ -74,8 +74,8 @@ From then on:
 Two things to know:
 
 - **Response bodies are stored in history by default**, and a response can
-  contain a token that Dispatch has no way to recognise. Turn off
-  `dispatch.history.storeResponseBodies` to keep only status, timing and headers.
+  contain a token that Postbox has no way to recognise. Turn off
+  `postbox.history.storeResponseBodies` to keep only status, timing and headers.
 - On Linux without a keyring available, VS Code falls back to a weaker local
   store. The rest of the extension is unaffected.
 
@@ -86,9 +86,9 @@ accident.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `dispatch.history.maxEntries` | `100` | Calls to keep before discarding the oldest |
-| `dispatch.history.storeResponseBodies` | `true` | Keep response bodies in history |
-| `dispatch.request.timeoutMs` | `30000` | How long to wait for a response |
+| `postbox.history.maxEntries` | `100` | Calls to keep before discarding the oldest |
+| `postbox.history.storeResponseBodies` | `true` | Keep response bodies in history |
+| `postbox.request.timeoutMs` | `30000` | How long to wait for a response |
 
 ## Develop / run locally
 
@@ -104,7 +104,7 @@ Press **F5** to launch an Extension Development Host.
 
 ```bash
 npm run package
-code --install-extension dispatch-0.1.0.vsix
+code --install-extension postbox-0.1.0.vsix
 ```
 
 ## License

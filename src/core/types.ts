@@ -1,4 +1,4 @@
-// ABOUTME: The data model shared across Dispatch — spaces, requests, variables and history.
+// ABOUTME: The data model shared across Postbox — spaces, requests, variables and history.
 // ABOUTME: Pure types plus small constructors; no vscode import so it stays unit-testable.
 
 export const METHODS = [

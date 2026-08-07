@@ -14,7 +14,7 @@ import {
 export const EXPORT_VERSION = 1;
 
 export interface ExportFile {
-  format: "dispatch";
+  format: "postbox";
   version: number;
   exportedAt: string;
   globals: Variable[];
@@ -32,7 +32,7 @@ function exportVariables(variables: Variable[]): Variable[] {
 
 export function buildExport(workspace: Workspace, exportedAt: string): ExportFile {
   return {
-    format: "dispatch",
+    format: "postbox",
     version: EXPORT_VERSION,
     exportedAt,
     globals: exportVariables(workspace.globals),
@@ -98,7 +98,7 @@ export function parseImport(raw: unknown): ParsedImport | undefined {
     return undefined;
   }
   const file = raw as Record<string, unknown>;
-  if (file.format !== "dispatch" || !Array.isArray(file.spaces)) {
+  if (file.format !== "postbox" || !Array.isArray(file.spaces)) {
     return undefined;
   }
   const spaces = file.spaces.map((entry) => {

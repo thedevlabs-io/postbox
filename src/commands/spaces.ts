@@ -7,7 +7,7 @@ import { starterRequest, STARTER_SPACE, STARTER_VARIABLE } from "../core/seed";
 
 export async function pickSpace(store: Store): Promise<string | undefined> {
   if (store.spaces.length === 0) {
-    void vscode.window.showInformationMessage("Dispatch: create a space first.");
+    void vscode.window.showInformationMessage("Postbox: create a space first.");
     return undefined;
   }
   if (store.spaces.length === 1) {

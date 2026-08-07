@@ -2,7 +2,7 @@
 
 ## What this is
 
-Dispatch is a VS Code extension (publisher `thedevlabs-io`) that provides an API
+Postbox is a VS Code extension (publisher `thedevlabs-io`) that provides an API
 client inside the editor: spaces of requests, variables with `{{substitution}}`,
 call history, JSON import/export, and code generation. The defining constraint is
 that **secret values never leave the OS keychain** — not into the extension's own

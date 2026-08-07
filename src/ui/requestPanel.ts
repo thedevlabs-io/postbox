@@ -33,7 +33,7 @@ export class RequestPanel {
     }
 
     const panel = vscode.window.createWebviewPanel(
-      "dispatch.request",
+      "postbox.request",
       request.name,
       vscode.ViewColumn.Active,
       { enableScripts: true, retainContextWhenHidden: true }

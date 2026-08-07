@@ -15,7 +15,7 @@ export function starterRequest(): Omit<RequestDef, "id" | "spaceId"> {
     name: "Example — GET",
     method: "GET",
     url: "{{base}}/get",
-    params: [{ key: "hello", value: "dispatch", enabled: true }],
+    params: [{ key: "hello", value: "postbox", enabled: true }],
     headers: [],
     body: emptyBody(),
     auth: emptyAuth(),

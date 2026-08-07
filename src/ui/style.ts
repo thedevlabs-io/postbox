@@ -1,4 +1,4 @@
-// ABOUTME: The shared visual language for Dispatch's webviews — tokens, controls, tables.
+// ABOUTME: The shared visual language for Postbox's webviews — tokens, controls, tables.
 // ABOUTME: Every colour is a VS Code theme token, so the panels look native in any theme.
 
 /**

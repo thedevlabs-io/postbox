@@ -52,6 +52,6 @@ export async function runAgain(
   const created = await store.addRequestFrom(spaceId, requestFromHistory(entry));
   openRequest(created.id);
   void vscode.window.showInformationMessage(
-    "Dispatch: recreated from history. Check any {{variables}} before sending."
+    "Postbox: recreated from history. Check any {{variables}} before sending."
   );
 }

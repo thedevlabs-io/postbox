@@ -9,15 +9,15 @@ import { fillMissingSecrets } from "./variables";
 /** Export everything, or a single space when one is named. */
 export async function exportSpaces(store: Store, spaceId?: string): Promise<void> {
   if (store.spaces.length === 0) {
-    void vscode.window.showInformationMessage("Dispatch: nothing to export yet.");
+    void vscode.window.showInformationMessage("Postbox: nothing to export yet.");
     return;
   }
   const only = spaceId ? store.space(spaceId) : undefined;
   const fileName = only
-    ? `${only.name.replace(/[^\w.-]+/g, "-").toLowerCase()}.dispatch.json`
-    : "dispatch-export.json";
+    ? `${only.name.replace(/[^\w.-]+/g, "-").toLowerCase()}.postbox.json`
+    : "postbox-export.json";
   const target = await vscode.window.showSaveDialog({
-    title: only ? `Export "${only.name}"` : "Export Dispatch spaces",
+    title: only ? `Export "${only.name}"` : "Export Postbox spaces",
     filters: { JSON: ["json"] },
     defaultUri: vscode.Uri.file(fileName),
   });
@@ -38,13 +38,13 @@ export async function exportSpaces(store: Store, spaceId?: string): Promise<void
     new TextEncoder().encode(JSON.stringify(payload, null, 2) + "\n")
   );
   void vscode.window.showInformationMessage(
-    "Dispatch: exported. Secret values were left out, so this file is safe to commit."
+    "Postbox: exported. Secret values were left out, so this file is safe to commit."
   );
 }
 
 export async function importSpaces(store: Store): Promise<void> {
   const picked = await vscode.window.showOpenDialog({
-    title: "Import Dispatch spaces",
+    title: "Import Postbox spaces",
     filters: { JSON: ["json"] },
     canSelectMany: false,
   });
@@ -61,7 +61,7 @@ export async function importSpaces(store: Store): Promise<void> {
     parsed = undefined;
   }
   if (!parsed) {
-    void vscode.window.showErrorMessage("Dispatch: that isn't a Dispatch export file.");
+    void vscode.window.showErrorMessage("Postbox: that isn't a Postbox export file.");
     return;
   }
 
@@ -75,7 +75,7 @@ export async function importSpaces(store: Store): Promise<void> {
   await store.importSpaces(spaces, parsed.globals);
 
   const needed = secretsNeedingValues(parsed);
-  const summary = `Dispatch: imported ${spaces.length} space${spaces.length === 1 ? "" : "s"}.`;
+  const summary = `Postbox: imported ${spaces.length} space${spaces.length === 1 ? "" : "s"}.`;
   if (needed.length === 0) {
     void vscode.window.showInformationMessage(summary);
     return;

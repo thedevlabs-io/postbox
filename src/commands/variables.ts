@@ -47,7 +47,7 @@ export async function fillMissingSecrets(store: Store): Promise<void> {
     if (variables.some((v) => v.secret && v.value === "")) {
       await openVariables(store, scopeId);
       void vscode.window.showInformationMessage(
-        "Dispatch: fill in the blank secret values, then press Save."
+        "Postbox: fill in the blank secret values, then press Save."
       );
       return;
     }

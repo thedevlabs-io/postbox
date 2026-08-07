@@ -29,7 +29,7 @@ export class HistoryNode extends vscode.TreeItem {
     this.iconPath = new vscode.ThemeIcon(
       entry.error ? "error" : entry.response && entry.response.status < 400 ? "pass" : "warning"
     );
-    this.command = { command: "dispatch.openHistory", title: "Open", arguments: [entry.id] };
+    this.command = { command: "postbox.openHistory", title: "Open", arguments: [entry.id] };
   }
 }
 

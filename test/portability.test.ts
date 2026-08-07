@@ -9,7 +9,7 @@ import { emptyAuth, emptyBody, type Workspace } from "../src/core/types";
 function workspace(): Workspace {
   return {
     version: 1,
-    globals: [{ key: "ua", value: "dispatch", secret: false }],
+    globals: [{ key: "ua", value: "postbox", secret: false }],
     spaces: [{ id: "s1", name: "thedevlabs", variables: [{ key: "token", value: "live-key", secret: true }] }],
     requests: [
       {
@@ -38,7 +38,7 @@ test("plain variables and request definitions survive the round trip", () => {
   const parsed = parseImport(JSON.parse(JSON.stringify(file)));
   assert.ok(parsed);
   if (!parsed) return;
-  assert.deepEqual(parsed.globals, [{ key: "ua", value: "dispatch", secret: false }]);
+  assert.deepEqual(parsed.globals, [{ key: "ua", value: "postbox", secret: false }]);
   assert.equal(parsed.spaces[0].requests[0].url, "{{base}}/users");
   assert.equal(parsed.spaces[0].requests[0].auth.kind, "bearer");
   assert.equal(parsed.spaces[0].requests[0].params[0].key, "page");
@@ -59,7 +59,7 @@ test("a file from elsewhere is rejected", () => {
 
 test("hand-edited files import without crashing, dropping junk", () => {
   const parsed = parseImport({
-    format: "dispatch",
+    format: "postbox",
     spaces: [{ name: 42, requests: [{ method: "TELEPORT", url: null }] }],
   });
   assert.ok(parsed);
@@ -71,7 +71,7 @@ test("hand-edited files import without crashing, dropping junk", () => {
 
 test("a secret value present in a tampered file is still not imported", () => {
   const parsed = parseImport({
-    format: "dispatch",
+    format: "postbox",
     spaces: [{ name: "X", variables: [{ key: "token", value: "leaked", secret: true }], requests: [] }],
   });
   assert.equal(parsed?.spaces[0].variables[0].value, "");

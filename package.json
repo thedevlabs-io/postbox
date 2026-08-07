@@ -1,6 +1,6 @@
 {
-  "name": "dispatch",
-  "displayName": "Dispatch",
+  "name": "postbox",
+  "displayName": "Postbox",
   "description": "A fast API client inside VS Code: spaces, variables, history, and exports that never carry your secrets.",
   "version": "0.1.0",
   "publisher": "thedevlabs-io",
@@ -9,13 +9,13 @@
   },
   "license": "MIT",
   "icon": "media/icon.png",
-  "homepage": "https://github.com/thedevlabs-io/dispatch",
+  "homepage": "https://github.com/thedevlabs-io/postbox",
   "repository": {
     "type": "git",
-    "url": "https://github.com/thedevlabs-io/dispatch.git"
+    "url": "https://github.com/thedevlabs-io/postbox.git"
   },
   "bugs": {
-    "url": "https://github.com/thedevlabs-io/dispatch/issues"
+    "url": "https://github.com/thedevlabs-io/postbox/issues"
   },
   "engines": {
     "vscode": "^1.85.0"
@@ -38,205 +38,205 @@
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "dispatch",
-          "title": "Dispatch",
+          "id": "postbox",
+          "title": "Postbox",
           "icon": "media/activity.svg"
         }
       ]
     },
     "views": {
-      "dispatch": [
+      "postbox": [
         {
-          "id": "dispatch.spaces",
+          "id": "postbox.spaces",
           "name": "Spaces"
         },
         {
-          "id": "dispatch.history",
+          "id": "postbox.history",
           "name": "History"
         }
       ]
     },
     "viewsWelcome": [
       {
-        "view": "dispatch.spaces",
-        "contents": "No spaces yet.\n[Create a space](command:dispatch.newSpace)\n[Import from a file](command:dispatch.import)"
+        "view": "postbox.spaces",
+        "contents": "No spaces yet.\n[Create a space](command:postbox.newSpace)\n[Import from a file](command:postbox.import)"
       }
     ],
     "commands": [
       {
-        "command": "dispatch.newSpace",
-        "title": "Dispatch: New space",
+        "command": "postbox.newSpace",
+        "title": "Postbox: New space",
         "icon": "$(new-folder)"
       },
       {
-        "command": "dispatch.newRequest",
-        "title": "Dispatch: New request",
+        "command": "postbox.newRequest",
+        "title": "Postbox: New request",
         "icon": "$(add)"
       },
       {
-        "command": "dispatch.rename",
+        "command": "postbox.rename",
         "title": "Rename"
       },
       {
-        "command": "dispatch.delete",
+        "command": "postbox.delete",
         "title": "Delete"
       },
       {
-        "command": "dispatch.openRequest",
+        "command": "postbox.openRequest",
         "title": "Open request"
       },
       {
-        "command": "dispatch.openHistory",
+        "command": "postbox.openHistory",
         "title": "Open history entry"
       },
       {
-        "command": "dispatch.editVariables",
-        "title": "Dispatch: Edit variables",
+        "command": "postbox.editVariables",
+        "title": "Postbox: Edit variables",
         "icon": "$(symbol-variable)"
       },
       {
-        "command": "dispatch.editGlobals",
-        "title": "Dispatch: Edit global variables"
+        "command": "postbox.editGlobals",
+        "title": "Postbox: Edit global variables"
       },
       {
-        "command": "dispatch.export",
-        "title": "Dispatch: Export spaces to JSON",
+        "command": "postbox.export",
+        "title": "Postbox: Export spaces to JSON",
         "icon": "$(export)"
       },
       {
-        "command": "dispatch.import",
-        "title": "Dispatch: Import spaces from JSON",
+        "command": "postbox.import",
+        "title": "Postbox: Import spaces from JSON",
         "icon": "$(folder-opened)"
       },
       {
-        "command": "dispatch.clearHistory",
-        "title": "Dispatch: Clear history",
+        "command": "postbox.clearHistory",
+        "title": "Postbox: Clear history",
         "icon": "$(clear-all)"
       },
       {
-        "command": "dispatch.refresh",
+        "command": "postbox.refresh",
         "title": "Refresh",
         "icon": "$(refresh)"
       },
       {
-        "command": "dispatch.runAgain",
-        "title": "Dispatch: Run this call again",
+        "command": "postbox.runAgain",
+        "title": "Postbox: Run this call again",
         "icon": "$(debug-restart)"
       },
       {
-        "command": "dispatch.exportSpace",
-        "title": "Export this space\u2026",
+        "command": "postbox.exportSpace",
+        "title": "Export this space…",
         "icon": "$(export)"
       }
     ],
     "menus": {
       "commandPalette": [
         {
-          "command": "dispatch.rename",
+          "command": "postbox.rename",
           "when": "false"
         },
         {
-          "command": "dispatch.delete",
+          "command": "postbox.delete",
           "when": "false"
         },
         {
-          "command": "dispatch.openRequest",
+          "command": "postbox.openRequest",
           "when": "false"
         },
         {
-          "command": "dispatch.openHistory",
+          "command": "postbox.openHistory",
           "when": "false"
         },
         {
-          "command": "dispatch.refresh",
+          "command": "postbox.refresh",
           "when": "false"
         },
         {
-          "command": "dispatch.exportSpace",
+          "command": "postbox.exportSpace",
           "when": "false"
         }
       ],
       "view/title": [
         {
-          "command": "dispatch.newSpace",
-          "when": "view == dispatch.spaces",
+          "command": "postbox.newSpace",
+          "when": "view == postbox.spaces",
           "group": "navigation@1"
         },
         {
-          "command": "dispatch.export",
-          "when": "view == dispatch.spaces",
+          "command": "postbox.export",
+          "when": "view == postbox.spaces",
           "group": "navigation@2"
         },
         {
-          "command": "dispatch.import",
-          "when": "view == dispatch.spaces",
+          "command": "postbox.import",
+          "when": "view == postbox.spaces",
           "group": "navigation@3"
         },
         {
-          "command": "dispatch.refresh",
-          "when": "view == dispatch.spaces",
+          "command": "postbox.refresh",
+          "when": "view == postbox.spaces",
           "group": "navigation@4"
         },
         {
-          "command": "dispatch.editGlobals",
-          "when": "view == dispatch.spaces",
+          "command": "postbox.editGlobals",
+          "when": "view == postbox.spaces",
           "group": "1_config"
         },
         {
-          "command": "dispatch.clearHistory",
-          "when": "view == dispatch.history",
+          "command": "postbox.clearHistory",
+          "when": "view == postbox.history",
           "group": "navigation@1"
         }
       ],
       "view/item/context": [
         {
-          "command": "dispatch.newRequest",
-          "when": "view == dispatch.spaces && viewItem == space",
+          "command": "postbox.newRequest",
+          "when": "view == postbox.spaces && viewItem == space",
           "group": "inline"
         },
         {
-          "command": "dispatch.editVariables",
-          "when": "view == dispatch.spaces && viewItem == space",
+          "command": "postbox.editVariables",
+          "when": "view == postbox.spaces && viewItem == space",
           "group": "inline"
         },
         {
-          "command": "dispatch.runAgain",
-          "when": "view == dispatch.history && viewItem == historyEntry",
+          "command": "postbox.runAgain",
+          "when": "view == postbox.history && viewItem == historyEntry",
           "group": "inline"
         },
         {
-          "command": "dispatch.exportSpace",
-          "when": "view == dispatch.spaces && viewItem == space",
+          "command": "postbox.exportSpace",
+          "when": "view == postbox.spaces && viewItem == space",
           "group": "1_modify"
         },
         {
-          "command": "dispatch.rename",
-          "when": "view == dispatch.spaces",
+          "command": "postbox.rename",
+          "when": "view == postbox.spaces",
           "group": "1_modify"
         },
         {
-          "command": "dispatch.delete",
-          "when": "view == dispatch.spaces",
+          "command": "postbox.delete",
+          "when": "view == postbox.spaces",
           "group": "1_modify"
         }
       ]
     },
     "configuration": {
-      "title": "Dispatch",
+      "title": "Postbox",
       "properties": {
-        "dispatch.history.maxEntries": {
+        "postbox.history.maxEntries": {
           "type": "number",
           "default": 100,
           "minimum": 1,
           "maximum": 1000,
           "description": "How many past calls to keep. Older entries are discarded."
         },
-        "dispatch.history.storeResponseBodies": {
+        "postbox.history.storeResponseBodies": {
           "type": "boolean",
           "default": true,
           "markdownDescription": "Keep response bodies in history. Responses can contain tokens; turn this off to record only status, timing and headers."
         },
-        "dispatch.request.timeoutMs": {
+        "postbox.request.timeoutMs": {
           "type": "number",
           "default": 30000,
           "minimum": 1000,

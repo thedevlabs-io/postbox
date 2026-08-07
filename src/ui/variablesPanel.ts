@@ -18,7 +18,7 @@ export class VariablesPanel {
   static async show(host: VariablesHost, scopeId: string): Promise<void> {
     if (!VariablesPanel.panel) {
       const panel = vscode.window.createWebviewPanel(
-        "dispatch.variables",
+        "postbox.variables",
         "Variables",
         vscode.ViewColumn.Active,
         { enableScripts: true, retainContextWhenHidden: true }
@@ -33,7 +33,7 @@ export class VariablesPanel {
         if (msg.type === "save" && Array.isArray(msg.variables)) {
           void host
             .save(String(msg.scopeId), msg.variables as Variable[])
-            .then(() => vscode.window.setStatusBarMessage("Dispatch: variables saved", 2000));
+            .then(() => vscode.window.setStatusBarMessage("Postbox: variables saved", 2000));
         } else if (msg.type === "switch") {
           void VariablesPanel.show(host, String(msg.scopeId));
         }
