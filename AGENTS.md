@@ -10,38 +10,56 @@ files, not into exports, not into history, not into generated snippets.
 
 ## Architecture
 
-Source in `src/`, bundled by esbuild into a single CJS file. Pure modules have no
-`vscode` import so `npm test` can bundle and run them under `node:test`.
+Bundled by esbuild into a single CJS file. Tests live in `test/`, never beside
+the source. Layers, strictly one-directional — `core/` knows nothing about the
+others, and only `ui/`, `commands/`, `storage/` and `pipeline/` import `vscode`:
 
-- **`types.ts`** — the data model (`Space`, `RequestDef`, `Variable`,
-  `HistoryEntry`) plus empty-value constructors. Pure.
-- **`vars.ts`** — `{{name}}` substitution, the space-over-global precedence rule,
-  and `redactSecrets`, which writes resolved secret values back out as `{{key}}`.
-  Pure.
-- **`http.ts`** — `buildRequest` turns a `RequestDef` + scope into a concrete
-  call (params, auth headers, body encoding); `redactBuilt` produces the copy
-  that is safe to store; `send` performs it with a timeout. `buildRequest` is
-  pure and is where the wire format is tested.
-- **`portability.ts`** — export/import. `buildExport` strips secret values;
-  `parseImport` is defensive because the file may be hand-edited. Pure.
-- **`codegen.ts`** — curl/fetch/axios rendering. Always fed the *redacted*
-  request. Pure.
-- **`store.ts`** — persistence. Spaces/requests in `workspace.json` and calls in
-  `history.json`, both under `context.globalStorageUri`; secret values in
-  `context.secrets`. Fires `onDidChange` for the trees.
-- **`tree.ts`** — the two sidebar providers (spaces + history).
-- **`panel.ts`** — the request webview (one per request) and the read-only
-  history view. All HTML/CSS/JS inline, strict CSP with a per-render nonce.
-- **`extension.ts`** — activation, commands, and the send pipeline: build →
-  send → record redacted history → hand the response to the panel.
+```
+src/
+  core/       pure logic, no vscode import — unit-tested from test/
+    types.ts        the data model + empty-value constructors
+    vars.ts         {{name}} substitution, scope precedence, secret masking
+    request.ts      RequestDef + scope -> a concrete call (buildRequest/buildPair)
+    send.ts         performs a built request with a timeout
+    codegen.ts      curl / fetch / axios rendering
+    portability.ts  export/import, defensively parsed
+    replay.ts       rebuilds a request from a recorded call
+    seed.ts         the first-run starter space and request
+  storage/
+    store.ts        workspace.json + history.json in globalStorage; secrets in SecretStorage
+  ui/
+    webview.ts            shared nonce/CSP/JSON embedding
+    spacesTree.ts         the Spaces sidebar
+    historyTree.ts        the History sidebar
+    requestPanel.ts       request tab lifecycle and message routing
+    requestPanelHtml.ts   its markup/styles/script
+    variablesPanel.ts     the Variables tab
+    variablesPanelHtml.ts its markup/styles/script
+    historyView.ts        read-only view of one recorded call
+  commands/     one file per group: spaces, variables, copy, portability, history
+  pipeline/
+    run.ts        build -> send -> record redacted history -> hand response to the panel
+  extension.ts    activation only: wires store, trees and commands together
+```
+
+Keep files small and single-purpose. Webview markup belongs in its own
+`*Html.ts` module, never inline in the file that owns the panel's behaviour.
 
 ### The secret rule — this is the point of the product
 
 A secret value may exist in exactly two places: `SecretStorage`, and the
-in-flight request object built by `buildRequest`. **Anything that gets persisted,
-exported, copied or displayed must go through `redactBuilt` / `buildExport`
-first.** When adding a feature that touches a request, ask where the value ends
-up; if the answer is "a file, the clipboard, or a webview", it must be redacted.
+`live` half of the pair returned by `buildPair`. **Everything persisted,
+exported, copied or shown must come from the `safe` half.**
+
+`buildPair` builds the request *twice* — once for real, once against a scope
+where each secret resolves to its own `{{name}}`. This is deliberate and must not
+be "simplified" into searching the finished request for secret values: percent
+encoding, form encoding and base64 (Basic auth) all hide the raw value from any
+such search, which is exactly how the first version leaked.
+
+Data we did not construct — response bodies and headers — is scrubbed with
+`redactSecrets`, which is why `secretValues` returns each secret's raw,
+percent-encoded and base64 forms.
 
 `store.setVariables` is the only writer of secret values, and it blanks them in
 the JSON it persists.

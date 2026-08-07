@@ -82,6 +82,14 @@
         "title": "Delete"
       },
       {
+        "command": "dispatch.openRequest",
+        "title": "Open request"
+      },
+      {
+        "command": "dispatch.openHistory",
+        "title": "Open history entry"
+      },
+      {
         "command": "dispatch.editVariables",
         "title": "Dispatch: Edit variables",
         "icon": "$(symbol-variable)"
@@ -92,11 +100,13 @@
       },
       {
         "command": "dispatch.export",
-        "title": "Dispatch: Export spaces to JSON"
+        "title": "Dispatch: Export spaces to JSON",
+        "icon": "$(export)"
       },
       {
         "command": "dispatch.import",
-        "title": "Dispatch: Import spaces from JSON"
+        "title": "Dispatch: Import spaces from JSON",
+        "icon": "$(folder-opened)"
       },
       {
         "command": "dispatch.clearHistory",
@@ -107,9 +117,45 @@
         "command": "dispatch.refresh",
         "title": "Refresh",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "dispatch.runAgain",
+        "title": "Dispatch: Run this call again",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "dispatch.exportSpace",
+        "title": "Export this space\u2026",
+        "icon": "$(export)"
       }
     ],
     "menus": {
+      "commandPalette": [
+        {
+          "command": "dispatch.rename",
+          "when": "false"
+        },
+        {
+          "command": "dispatch.delete",
+          "when": "false"
+        },
+        {
+          "command": "dispatch.openRequest",
+          "when": "false"
+        },
+        {
+          "command": "dispatch.openHistory",
+          "when": "false"
+        },
+        {
+          "command": "dispatch.refresh",
+          "when": "false"
+        },
+        {
+          "command": "dispatch.exportSpace",
+          "when": "false"
+        }
+      ],
       "view/title": [
         {
           "command": "dispatch.newSpace",
@@ -117,9 +163,24 @@
           "group": "navigation@1"
         },
         {
-          "command": "dispatch.refresh",
+          "command": "dispatch.export",
           "when": "view == dispatch.spaces",
           "group": "navigation@2"
+        },
+        {
+          "command": "dispatch.import",
+          "when": "view == dispatch.spaces",
+          "group": "navigation@3"
+        },
+        {
+          "command": "dispatch.refresh",
+          "when": "view == dispatch.spaces",
+          "group": "navigation@4"
+        },
+        {
+          "command": "dispatch.editGlobals",
+          "when": "view == dispatch.spaces",
+          "group": "1_config"
         },
         {
           "command": "dispatch.clearHistory",
@@ -137,6 +198,16 @@
           "command": "dispatch.editVariables",
           "when": "view == dispatch.spaces && viewItem == space",
           "group": "inline"
+        },
+        {
+          "command": "dispatch.runAgain",
+          "when": "view == dispatch.history && viewItem == historyEntry",
+          "group": "inline"
+        },
+        {
+          "command": "dispatch.exportSpace",
+          "when": "view == dispatch.spaces && viewItem == space",
+          "group": "1_modify"
         },
         {
           "command": "dispatch.rename",
@@ -180,7 +251,7 @@
     "watch": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --sourcemap --watch",
     "compile": "tsc -p ./ --noEmit",
     "lint": "eslint .",
-    "test": "npm run compile && esbuild src/*.test.ts --bundle --outdir=dist --out-extension:.js=.cjs --platform=node --format=cjs && node --test dist/*.test.cjs",
+    "test": "npm run compile && esbuild test/*.test.ts --bundle --outdir=dist/test --out-extension:.js=.cjs --platform=node --format=cjs && node --test dist/test/*.test.cjs",
     "package": "vsce package"
   },
   "devDependencies": {

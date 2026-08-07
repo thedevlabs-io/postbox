@@ -1,9 +1,8 @@
-// ABOUTME: The two sidebar trees — spaces with their requests, and the call history.
-// ABOUTME: Both are thin views over Store and refresh from its change event.
+// ABOUTME: The Spaces sidebar tree — spaces and the requests inside them.
+// ABOUTME: A thin view over Store; refreshes from its change event.
 
 import * as vscode from "vscode";
-import type { HistoryEntry } from "./types";
-import type { Store } from "./store";
+import type { Store } from "../storage/store";
 
 export class SpaceNode extends vscode.TreeItem {
   constructor(
@@ -66,46 +65,5 @@ export class SpacesProvider implements vscode.TreeDataProvider<SpaceTreeNode> {
         .map((r) => new RequestNode(r.id, r.name, r.method, r.url));
     }
     return [];
-  }
-}
-
-class HistoryNode extends vscode.TreeItem {
-  constructor(entry: HistoryEntry) {
-    const status = entry.response ? String(entry.response.status) : "ERR";
-    super(`${entry.method} ${entry.name}`, vscode.TreeItemCollapsibleState.None);
-    this.id = entry.id;
-    this.description = `${status} · ${new Date(entry.at).toLocaleTimeString()}`;
-    this.tooltip = new vscode.MarkdownString(
-      [
-        `**${entry.method}** ${entry.url}`,
-        "",
-        entry.response
-          ? `${entry.response.status} ${entry.response.statusText} · ${entry.response.durationMs} ms · ${entry.response.sizeBytes} bytes`
-          : `Failed: ${entry.error ?? "unknown error"}`,
-        "",
-        `_${entry.spaceName}_`,
-      ].join("\n")
-    );
-    this.iconPath = new vscode.ThemeIcon(
-      entry.error ? "error" : entry.response && entry.response.status < 400 ? "pass" : "warning"
-    );
-    this.command = { command: "dispatch.openHistory", title: "Open", arguments: [entry.id] };
-  }
-}
-
-export class HistoryProvider implements vscode.TreeDataProvider<HistoryNode> {
-  private readonly changed = new vscode.EventEmitter<void>();
-  readonly onDidChangeTreeData = this.changed.event;
-
-  constructor(private readonly store: Store) {
-    store.onDidChange(() => this.changed.fire());
-  }
-
-  getTreeItem(element: HistoryNode): vscode.TreeItem {
-    return element;
-  }
-
-  getChildren(): HistoryNode[] {
-    return this.store.historyEntries.map((entry) => new HistoryNode(entry));
   }
 }

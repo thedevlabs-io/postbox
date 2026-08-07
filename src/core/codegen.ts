@@ -1,7 +1,7 @@
 // ABOUTME: Renders a built request as curl, fetch or axios for pasting into a ticket or shell.
 // ABOUTME: Always fed the redacted request, so a copied snippet carries {{placeholders}}, not live keys.
 
-import type { BuiltRequest } from "./http";
+import type { BuiltRequest } from "./request";
 
 export type Target = "curl" | "fetch" | "axios";
 

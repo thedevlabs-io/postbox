@@ -30,7 +30,12 @@ export interface Substitution {
   missing: string[];
 }
 
-export function substitute(text: string, scope: Scope): Substitution {
+export function substitute(
+  text: string,
+  scope: Scope,
+  /** Applied to each substituted value, e.g. to escape it for a JSON body. */
+  transform: (value: string) => string = (value) => value
+): Substitution {
   const missing: string[] = [];
   const out = text.replace(TOKEN, (whole, key: string) => {
     const value = lookup(scope, key);
@@ -40,17 +45,49 @@ export function substitute(text: string, scope: Scope): Substitution {
       }
       return whole;
     }
-    return value;
+    return transform(value);
   });
   return { text: out, missing };
 }
 
-/** Every non-empty secret value in scope, longest first so overlaps redact cleanly. */
+/** Escape a substituted value so it can't break out of a JSON string literal. */
+export function jsonEscape(value: string): string {
+  return JSON.stringify(value).slice(1, -1);
+}
+
+/**
+ * The same scope with every secret resolving to its own `{{name}}`. Building a
+ * request against this produces a twin that is byte-for-byte the real request
+ * except that secrets were never in it — which is the only reliable way to get
+ * a safe copy, since encoding (percent, base64, form) hides the raw value from
+ * any after-the-fact search.
+ */
+export function maskSecrets(scope: Scope): Scope {
+  const mask = (variables: Variable[]): Variable[] =>
+    variables.map((v) => (v.secret ? { ...v, value: `{{${v.key}}}` } : v));
+  return { globals: mask(scope.globals), space: mask(scope.space) };
+}
+
+/**
+ * Every form a secret value might appear in — raw and percent-encoded — longest
+ * first so overlapping values redact cleanly. Used on data we did not construct
+ * (response bodies and headers), where a secret can come back re-encoded.
+ */
 export function secretValues(scope: Scope): { key: string; value: string }[] {
-  return [...scope.space, ...scope.globals]
-    .filter((v) => v.secret && v.value !== "")
-    .map((v) => ({ key: v.key, value: v.value }))
-    .sort((a, b) => b.value.length - a.value.length);
+  const forms: { key: string; value: string }[] = [];
+  for (const variable of [...scope.space, ...scope.globals]) {
+    if (!variable.secret || variable.value === "") {
+      continue;
+    }
+    for (const value of new Set([
+      variable.value,
+      encodeURIComponent(variable.value),
+      Buffer.from(variable.value).toString("base64"),
+    ])) {
+      forms.push({ key: variable.key, value });
+    }
+  }
+  return forms.sort((a, b) => b.value.length - a.value.length);
 }
 
 /**

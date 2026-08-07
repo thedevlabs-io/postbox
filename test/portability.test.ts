@@ -3,14 +3,14 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildExport, parseImport, secretsNeedingValues, uniqueName } from "./portability";
-import { emptyAuth, emptyBody, type Workspace } from "./types";
+import { buildExport, parseImport, secretsNeedingValues, uniqueName } from "../src/core/portability";
+import { emptyAuth, emptyBody, type Workspace } from "../src/core/types";
 
 function workspace(): Workspace {
   return {
     version: 1,
     globals: [{ key: "ua", value: "dispatch", secret: false }],
-    spaces: [{ id: "s1", name: "Acme", variables: [{ key: "token", value: "live-key", secret: true }] }],
+    spaces: [{ id: "s1", name: "thedevlabs", variables: [{ key: "token", value: "live-key", secret: true }] }],
     requests: [
       {
         id: "r1",
@@ -78,14 +78,14 @@ test("a secret value present in a tampered file is still not imported", () => {
 });
 
 test("importing never overwrites an existing space name", () => {
-  assert.equal(uniqueName("Acme", []), "Acme");
-  assert.equal(uniqueName("Acme", ["Acme"]), "Acme (2)");
-  assert.equal(uniqueName("Acme", ["Acme", "Acme (2)"]), "Acme (3)");
+  assert.equal(uniqueName("thedevlabs", []), "thedevlabs");
+  assert.equal(uniqueName("thedevlabs", ["thedevlabs"]), "thedevlabs (2)");
+  assert.equal(uniqueName("thedevlabs", ["thedevlabs", "thedevlabs (2)"]), "thedevlabs (3)");
 });
 
 test("secrets needing values are named per scope", () => {
   const parsed = parseImport(buildExport(workspace(), "2026-08-07T00:00:00Z"));
   assert.ok(parsed);
   if (!parsed) return;
-  assert.deepEqual(secretsNeedingValues(parsed), ["Acme.token"]);
+  assert.deepEqual(secretsNeedingValues(parsed), ["thedevlabs.token"]);
 });

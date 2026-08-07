@@ -3,8 +3,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { generate } from "./codegen";
-import type { BuiltRequest } from "./http";
+import { generate } from "../src/core/codegen";
+import type { BuiltRequest } from "../src/core/request";
 
 const built: BuiltRequest = {
   method: "POST",

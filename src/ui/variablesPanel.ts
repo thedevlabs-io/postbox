@@ -1,0 +1,58 @@
+// ABOUTME: The Variables tab — a real editor for a scope's variables, with a scope switcher.
+// ABOUTME: A single reused panel; it asks the store for values and hands edits straight back.
+
+import * as vscode from "vscode";
+import type { Variable } from "../core/types";
+import { variablesPanelHtml } from "./variablesPanelHtml";
+
+export interface VariablesHost {
+  /** Global first, then every space, for the switcher. */
+  scopes(): { id: string; name: string }[];
+  load(scopeId: string): Promise<Variable[]>;
+  save(scopeId: string, variables: Variable[]): Promise<void>;
+}
+
+export class VariablesPanel {
+  private static panel: vscode.WebviewPanel | undefined;
+
+  static async show(host: VariablesHost, scopeId: string): Promise<void> {
+    if (!VariablesPanel.panel) {
+      const panel = vscode.window.createWebviewPanel(
+        "dispatch.variables",
+        "Variables",
+        vscode.ViewColumn.Active,
+        { enableScripts: true, retainContextWhenHidden: true }
+      );
+      VariablesPanel.panel = panel;
+      panel.onDidDispose(() => (VariablesPanel.panel = undefined));
+      panel.webview.onDidReceiveMessage((raw: unknown) => {
+        if (raw === null || typeof raw !== "object") {
+          return;
+        }
+        const msg = raw as { type?: unknown; scopeId?: unknown; variables?: unknown };
+        if (msg.type === "save" && Array.isArray(msg.variables)) {
+          void host
+            .save(String(msg.scopeId), msg.variables as Variable[])
+            .then(() => vscode.window.setStatusBarMessage("Dispatch: variables saved", 2000));
+        } else if (msg.type === "switch") {
+          void VariablesPanel.show(host, String(msg.scopeId));
+        }
+      });
+    }
+
+    const panel = VariablesPanel.panel;
+    const scopes = host.scopes();
+    const active = scopes.some((s) => s.id === scopeId) ? scopeId : scopes[0].id;
+    panel.title = `Variables — ${scopes.find((s) => s.id === active)?.name ?? ""}`;
+    panel.webview.html = variablesPanelHtml({
+      scopeId: active,
+      scopes,
+      variables: await host.load(active),
+    });
+    panel.reveal(panel.viewColumn);
+  }
+
+  static close(): void {
+    VariablesPanel.panel?.dispose();
+  }
+}

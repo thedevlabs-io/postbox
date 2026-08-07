@@ -1,8 +1,8 @@
-// ABOUTME: Turns a RequestDef plus a variable scope into a concrete HTTP call, and sends it.
-// ABOUTME: buildRequest is pure so the wire format can be tested without a network.
+// ABOUTME: Turns a RequestDef plus a variable scope into a concrete HTTP call.
+// ABOUTME: Pure — no network here, so the exact wire format is unit-testable.
 
-import type { Auth, KeyValue, RequestDef, ResponseSummary } from "./types";
-import { redactSecrets, secretValues, substitute, type Scope } from "./vars";
+import type { Auth, KeyValue, RequestDef } from "./types";
+import { jsonEscape, maskSecrets, substitute, type Scope } from "./vars";
 
 export interface BuiltRequest {
   method: string;
@@ -43,8 +43,7 @@ function authHeaders(auth: Auth, resolve: (text: string) => string): [string, st
 
 export function buildRequest(request: RequestDef, scope: Scope): BuiltRequest {
   const missing: string[] = [];
-  const resolve = (text: string): string => {
-    const result = substitute(text, scope);
+  const collect = (result: { text: string; missing: string[] }): string => {
     for (const key of result.missing) {
       if (!missing.includes(key)) {
         missing.push(key);
@@ -52,6 +51,7 @@ export function buildRequest(request: RequestDef, scope: Scope): BuiltRequest {
     }
     return result.text;
   };
+  const resolve = (text: string): string => collect(substitute(text, scope));
 
   const url = new URL(resolve(request.url).trim());
   for (const param of enabled(request.params)) {
@@ -66,8 +66,15 @@ export function buildRequest(request: RequestDef, scope: Scope): BuiltRequest {
 
   let body: string | undefined;
   const { mode } = request.body;
-  if (mode === "json" || mode === "text") {
-    body = resolve(request.body.text);
+  // A GET/HEAD body is rejected by fetch outright, so never attach one.
+  const bodyAllowed = request.method !== "GET" && request.method !== "HEAD";
+  if (!bodyAllowed) {
+    body = undefined;
+  } else if (mode === "json" || mode === "text") {
+    body =
+      mode === "json"
+        ? collect(substitute(request.body.text, scope, jsonEscape))
+        : resolve(request.body.text);
     if (mode === "json" && !headers.some(([k]) => k.toLowerCase() === "content-type")) {
       headers.push(["Content-Type", "application/json"]);
     }
@@ -85,60 +92,22 @@ export function buildRequest(request: RequestDef, scope: Scope): BuiltRequest {
   return { method: request.method, url: url.toString(), headers, body, missing };
 }
 
-/** What we keep of a call once secrets have been written back as {{key}}. */
-export function redactBuilt(built: BuiltRequest, scope: Scope): BuiltRequest {
-  const secrets = secretValues(scope);
-  if (secrets.length === 0) {
-    return built;
-  }
-  const scrub = (text: string) => redactSecrets(text, secrets);
+export interface RequestPair {
+  /** The call actually sent. Never persisted, copied or rendered. */
+  live: BuiltRequest;
+  /** The same call built with secrets left as {{name}} — this is what may be stored. */
+  safe: BuiltRequest;
+}
+
+/**
+ * Build the request twice: once for real, once against a scope where secrets
+ * resolve to their own name. Searching the finished bytes for a secret cannot
+ * work — percent-encoding, form encoding and base64 all hide the raw value —
+ * so the safe copy is constructed rather than derived.
+ */
+export function buildPair(request: RequestDef, scope: Scope): RequestPair {
   return {
-    ...built,
-    url: scrub(built.url),
-    headers: built.headers.map(([k, v]) => [scrub(k), scrub(v)] as [string, string]),
-    body: built.body === undefined ? undefined : scrub(built.body),
+    live: buildRequest(request, scope),
+    safe: buildRequest(request, maskSecrets(scope)),
   };
-}
-
-export const MAX_STORED_BODY = 512 * 1024;
-
-/** `Headers.entries()` isn't in the DOM lib TypeScript ships for this target. */
-function responseHeaders(headers: Headers): [string, string][] {
-  const out: [string, string][] = [];
-  headers.forEach((value, key) => out.push([key, value]));
-  return out;
-}
-
-export async function send(
-  built: BuiltRequest,
-  timeoutMs: number,
-  keepBody: boolean
-): Promise<ResponseSummary> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const started = Date.now();
-  try {
-    const response = await fetch(built.url, {
-      method: built.method,
-      headers: built.headers,
-      body: built.body,
-      signal: controller.signal,
-      redirect: "follow",
-    });
-    const text = await response.text();
-    const durationMs = Date.now() - started;
-    const sizeBytes = Buffer.byteLength(text, "utf8");
-    const tooBig = sizeBytes > MAX_STORED_BODY;
-    return {
-      status: response.status,
-      statusText: response.statusText,
-      headers: responseHeaders(response.headers),
-      body: !keepBody ? "" : tooBig ? text.slice(0, MAX_STORED_BODY) : text,
-      bodyTruncated: !keepBody || tooBig,
-      durationMs,
-      sizeBytes,
-    };
-  } finally {
-    clearTimeout(timer);
-  }
 }

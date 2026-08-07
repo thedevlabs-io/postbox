@@ -11,8 +11,8 @@ import {
   type Space,
   type Variable,
   type Workspace,
-} from "./types";
-import type { Scope } from "./vars";
+} from "../core/types";
+import type { Scope } from "../core/vars";
 
 const WORKSPACE_FILE = "workspace.json";
 const HISTORY_FILE = "history.json";
@@ -46,12 +46,24 @@ export class Store {
     }
   }
 
-  private async writeJson(file: string, value: unknown): Promise<void> {
-    await vscode.workspace.fs.createDirectory(this.context.globalStorageUri);
-    await vscode.workspace.fs.writeFile(
-      this.uri(file),
-      new TextEncoder().encode(JSON.stringify(value, null, 2))
-    );
+  /**
+   * All writes go through one chain. Requests save on every keystroke, so two
+   * unserialised whole-file writes could otherwise land out of order and
+   * persist the older state.
+   */
+  private queue: Promise<unknown> = Promise.resolve();
+
+  private writeJson(file: string, value: unknown): Promise<void> {
+    const work = async (): Promise<void> => {
+      await vscode.workspace.fs.createDirectory(this.context.globalStorageUri);
+      await vscode.workspace.fs.writeFile(
+        this.uri(file),
+        new TextEncoder().encode(JSON.stringify(value, null, 2))
+      );
+    };
+    const next = this.queue.then(work, work);
+    this.queue = next.catch(() => undefined);
+    return next;
   }
 
   async load(): Promise<void> {
@@ -118,6 +130,17 @@ export class Store {
     return request;
   }
 
+  /** Add a request from a template — used by the first-run seed and by history replay. */
+  async addRequestFrom(
+    spaceId: string,
+    template: Omit<RequestDef, "id" | "spaceId">
+  ): Promise<RequestDef> {
+    const request: RequestDef = { ...template, id: this.nextId("req"), spaceId };
+    this.data.requests.push(request);
+    await this.persist();
+    return request;
+  }
+
   async updateRequest(request: RequestDef): Promise<void> {
     const index = this.data.requests.findIndex((r) => r.id === request.id);
     if (index >= 0) {
@@ -163,7 +186,11 @@ export class Store {
     const stored: Variable[] = [];
     for (const variable of variables) {
       if (variable.secret) {
-        if (variable.value !== "") {
+        // An emptied secret must be revoked, not left behind for withSecrets to
+        // keep handing back to every request.
+        if (variable.value === "") {
+          await this.context.secrets.delete(secretKey(scopeId, variable.key));
+        } else {
           await this.context.secrets.store(secretKey(scopeId, variable.key), variable.value);
         }
         stored.push({ ...variable, value: "" });
@@ -253,7 +280,8 @@ export class Store {
     return created;
   }
 
+  /** A copy, so callers can't mutate the store's state by accident. */
   get snapshot(): Workspace {
-    return this.data;
+    return JSON.parse(JSON.stringify(this.data)) as Workspace;
   }
 }

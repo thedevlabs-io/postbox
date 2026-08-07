@@ -3,8 +3,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lookup, redactSecrets, referenced, secretValues, substitute } from "./vars";
-import type { Variable } from "./types";
+import { lookup, redactSecrets, referenced, secretValues, substitute } from "../src/core/vars";
+import type { Variable } from "../src/core/types";
 
 const v = (key: string, value: string, secret = false): Variable => ({ key, value, secret });
 
@@ -39,10 +39,22 @@ test("secret values are listed longest first so overlapping values redact cleanl
     globals: [v("short", "abc", true)],
     space: [v("long", "abc123", true)],
   };
-  assert.deepEqual(
-    secretValues(withOverlap).map((s) => s.key),
-    ["long", "short"]
-  );
+  const lengths = secretValues(withOverlap).map((s) => s.value.length);
+  assert.deepEqual(lengths, [...lengths].sort((a, b) => b - a));
+});
+
+test("every encoding a secret might come back in is redacted", () => {
+  // A response can echo a secret percent-encoded or base64'd; all forms must go.
+  const tricky = { globals: [], space: [v("sig", "a+b/c=", true)] };
+  const forms = secretValues(tricky).map((s) => s.value);
+  assert.ok(forms.includes("a+b/c="));
+  assert.ok(forms.includes(encodeURIComponent("a+b/c=")));
+  assert.ok(forms.includes(Buffer.from("a+b/c=").toString("base64")));
+
+  const echoed = `raw=a+b/c= enc=${encodeURIComponent("a+b/c=")}`;
+  const clean = redactSecrets(echoed, secretValues(tricky));
+  assert.equal(clean.includes("a%2Bb"), false);
+  assert.equal(clean.includes("a+b/c="), false);
 });
 
 test("redaction writes secret values back as their variable name", () => {

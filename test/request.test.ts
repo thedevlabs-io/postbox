@@ -3,8 +3,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildRequest, redactBuilt } from "./http";
-import { emptyAuth, emptyBody, type RequestDef, type Variable } from "./types";
+import { buildPair, buildRequest } from "../src/core/request";
+import { emptyAuth, emptyBody, type RequestDef, type Variable } from "../src/core/types";
 
 const v = (key: string, value: string, secret = false): Variable => ({ key, value, secret });
 
@@ -133,15 +133,79 @@ test("missing variables are collected from every part of the request", () => {
 });
 
 test("the copy kept for history carries no live secret", () => {
-  const built = buildRequest(
+  const { live, safe } = buildPair(
     request({ auth: { ...emptyAuth(), kind: "bearer", token: "{{token}}" } }),
     scope
   );
-  const safe = redactBuilt(built, scope);
   assert.equal(header(safe, "authorization"), "Bearer {{token}}");
   assert.equal(JSON.stringify(safe).includes("s3cret"), false);
   // the request actually sent is untouched
-  assert.equal(header(built, "authorization"), "Bearer s3cret");
+  assert.equal(header(live, "authorization"), "Bearer s3cret");
+});
+
+test("a secret in a query param does not survive url encoding into the safe copy", () => {
+  // A value needing escaping is the case a search-and-replace redactor misses.
+  const tricky = { globals: [], space: [{ key: "sig", value: "a+b/c=", secret: true }] };
+  const { live, safe } = buildPair(
+    request({ url: "https://api.example/x", params: [{ key: "sig", value: "{{sig}}", enabled: true }] }),
+    tricky
+  );
+  assert.ok(live.url.includes(encodeURIComponent("a+b/c=")));
+  assert.equal(safe.url.includes("a%2Bb"), false);
+  assert.ok(safe.url.includes("sig"));
+  assert.equal(JSON.stringify(safe).includes("a+b/c="), false);
+});
+
+test("a secret in a form body does not survive form encoding into the safe copy", () => {
+  const tricky = { globals: [], space: [{ key: "pw", value: "p@ss word", secret: true }] };
+  const { safe } = buildPair(
+    request({
+      url: "https://api.example/x",
+      method: "POST",
+      body: { ...emptyBody(), mode: "form", form: [{ key: "pw", value: "{{pw}}", enabled: true }] },
+    }),
+    tricky
+  );
+  assert.equal(JSON.stringify(safe).includes("p%40ss"), false);
+  assert.equal(JSON.stringify(safe).includes("p@ss word"), false);
+});
+
+test("basic auth is not reversible from the safe copy", () => {
+  const tricky = { globals: [], space: [{ key: "pw", value: "hunter2", secret: true }] };
+  const { live, safe } = buildPair(
+    request({
+      url: "https://api.example/x",
+      auth: { ...emptyAuth(), kind: "basic", username: "u", password: "{{pw}}" },
+    }),
+    tricky
+  );
+  const encoded = header(live, "authorization")?.replace("Basic ", "") ?? "";
+  assert.equal(Buffer.from(encoded, "base64").toString(), "u:hunter2");
+  const safeEncoded = header(safe, "authorization")?.replace("Basic ", "") ?? "";
+  assert.equal(Buffer.from(safeEncoded, "base64").toString(), "u:{{pw}}");
+});
+
+test("GET and HEAD never carry a body, whatever the editor holds", () => {
+  for (const method of ["GET", "HEAD"] as const) {
+    const built = buildRequest(
+      request({ method, body: { ...emptyBody(), mode: "json", text: '{"a":1}' } }),
+      scope
+    );
+    assert.equal(built.body, undefined);
+  }
+});
+
+test("a secret containing a quote cannot break the JSON body", () => {
+  const tricky = { globals: [], space: [{ key: "t", value: 'a"b\\c', secret: true }] };
+  const built = buildRequest(
+    request({
+      url: "https://api.example/x",
+      method: "POST",
+      body: { ...emptyBody(), mode: "json", text: '{"k":"{{t}}"}' },
+    }),
+    tricky
+  );
+  assert.deepEqual(JSON.parse(built.body ?? ""), { k: 'a"b\\c' });
 });
 
 test("an unresolvable URL throws rather than sending somewhere unexpected", () => {

@@ -11,6 +11,7 @@ CLAUDE.local.md
 
 # Source & build tooling — the bundled dist/extension.js is what ships.
 src/
+test/
 scripts/
 tsconfig.json
 eslint.config.mjs
@@ -19,6 +20,7 @@ eslint.config.mjs
 **/*.map
 
 # Build artifacts and local scratch
+dist/test/
 dist/*.test.cjs
 *.vsix
 *-export.json
