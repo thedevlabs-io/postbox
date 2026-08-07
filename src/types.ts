@@ -1,0 +1,119 @@
+// ABOUTME: The data model shared across Dispatch — spaces, requests, variables and history.
+// ABOUTME: Pure types plus small constructors; no vscode import so it stays unit-testable.
+
+export const METHODS = [
+  "GET",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "HEAD",
+  "OPTIONS",
+] as const;
+
+export type Method = (typeof METHODS)[number];
+
+/** A row in the params/headers/form tables. Disabled rows are kept but not sent. */
+export interface KeyValue {
+  key: string;
+  value: string;
+  enabled: boolean;
+}
+
+export type BodyMode = "none" | "json" | "text" | "form";
+
+export interface Body {
+  mode: BodyMode;
+  /** Used by the json and text modes. */
+  text: string;
+  form: KeyValue[];
+}
+
+export type AuthKind = "none" | "bearer" | "basic" | "apiKey";
+
+export interface Auth {
+  kind: AuthKind;
+  token: string;
+  username: string;
+  password: string;
+  /** Header the API key is sent in, e.g. "X-API-Key". */
+  headerName: string;
+}
+
+export interface RequestDef {
+  id: string;
+  spaceId: string;
+  name: string;
+  method: Method;
+  url: string;
+  params: KeyValue[];
+  headers: KeyValue[];
+  body: Body;
+  auth: Auth;
+}
+
+/**
+ * A variable available to requests. `secret` values never touch the workspace
+ * file — they live in SecretStorage and are blank in anything we serialise.
+ */
+export interface Variable {
+  key: string;
+  value: string;
+  secret: boolean;
+}
+
+export interface Space {
+  id: string;
+  name: string;
+  variables: Variable[];
+}
+
+export interface Workspace {
+  version: 1;
+  spaces: Space[];
+  requests: RequestDef[];
+  globals: Variable[];
+}
+
+export interface ResponseSummary {
+  status: number;
+  statusText: string;
+  headers: [string, string][];
+  body: string;
+  /** True when the body was dropped or truncated rather than stored whole. */
+  bodyTruncated: boolean;
+  durationMs: number;
+  sizeBytes: number;
+}
+
+export interface HistoryEntry {
+  id: string;
+  at: number;
+  requestId?: string;
+  spaceName: string;
+  name: string;
+  method: Method;
+  /** The URL as sent, with any secret variable values written back as {{key}}. */
+  url: string;
+  requestHeaders: [string, string][];
+  requestBody: string;
+  response?: ResponseSummary;
+  /** Set instead of `response` when the call never completed. */
+  error?: string;
+}
+
+export function emptyAuth(): Auth {
+  return { kind: "none", token: "", username: "", password: "", headerName: "X-API-Key" };
+}
+
+export function emptyBody(): Body {
+  return { mode: "none", text: "", form: [] };
+}
+
+export function newId(seed: number, salt: string): string {
+  return `${seed.toString(36)}${salt}`;
+}
+
+export function emptyWorkspace(): Workspace {
+  return { version: 1, spaces: [], requests: [], globals: [] };
+}

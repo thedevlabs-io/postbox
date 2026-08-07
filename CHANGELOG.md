@@ -1,0 +1,45 @@
+# Changelog
+
+All notable changes to Dispatch are documented here. This project follows
+[Semantic Versioning](https://semver.org/).
+
+## [0.1.0] — 2026-08-07
+
+First release.
+
+### Added
+
+- **Spaces and requests.** A sidebar tree groups requests into spaces. Requests
+  open in their own tab with a method/URL bar, and params, headers, body
+  (JSON/text/form) and auth editors.
+- **Variables with `{{substitution}}`**, resolved space-first then global, so a
+  space can override a shared default. Undefined names are passed through
+  untouched and reported after the call rather than silently blanked.
+- **Auth helpers** — Bearer, Basic and API-key-header, so an `Authorization`
+  value doesn't have to be hand-assembled.
+- **History** of every call — request, response, status, timing and size — with
+  a read-only view per entry. Capped by `dispatch.history.maxEntries`.
+- **Export / import** of spaces, requests and variable names as JSON.
+- **Copy as code** — curl, fetch or axios.
+
+### Security posture
+
+- **Secret variables live in `SecretStorage`** (the OS credential store) and are
+  blank in every file Dispatch writes.
+- **Exports carry variable names, never secret values**, so the file is safe to
+  commit; import reports which secrets need filling in.
+- **History records `{{token}}`, not the token** — resolved secret values are
+  written back to their variable name before an entry is stored.
+- **Generated snippets carry placeholders**, so pasting a curl command into a
+  ticket doesn't paste a live credential.
+- Nothing is written into the workspace folder; storage is the extension's own
+  global storage.
+- **Known limit:** response bodies are stored by default and may themselves
+  contain tokens, which Dispatch cannot recognise. Turn off
+  `dispatch.history.storeResponseBodies` to keep only status, timing and headers.
+
+### Internal
+
+- No runtime dependencies — Node's `fetch` performs the HTTP.
+- Type-aware ESLint and a `node:test` suite over the pure modules
+  (variables, request building, export/import, codegen).

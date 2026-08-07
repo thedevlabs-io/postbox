@@ -1,0 +1,196 @@
+{
+  "name": "dispatch",
+  "displayName": "Dispatch",
+  "description": "A fast API client inside VS Code: spaces, variables, history, and exports that never carry your secrets.",
+  "version": "0.1.0",
+  "publisher": "thedevlabs-io",
+  "author": {
+    "name": "thedevlabs-io"
+  },
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "homepage": "https://github.com/thedevlabs-io/dispatch",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/thedevlabs-io/dispatch.git"
+  },
+  "bugs": {
+    "url": "https://github.com/thedevlabs-io/dispatch/issues"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "api",
+    "rest",
+    "http",
+    "client",
+    "postman",
+    "request",
+    "endpoint"
+  ],
+  "activationEvents": [],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "dispatch",
+          "title": "Dispatch",
+          "icon": "media/activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "dispatch": [
+        {
+          "id": "dispatch.spaces",
+          "name": "Spaces"
+        },
+        {
+          "id": "dispatch.history",
+          "name": "History"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "dispatch.spaces",
+        "contents": "No spaces yet.\n[Create a space](command:dispatch.newSpace)\n[Import from a file](command:dispatch.import)"
+      }
+    ],
+    "commands": [
+      {
+        "command": "dispatch.newSpace",
+        "title": "Dispatch: New space",
+        "icon": "$(new-folder)"
+      },
+      {
+        "command": "dispatch.newRequest",
+        "title": "Dispatch: New request",
+        "icon": "$(add)"
+      },
+      {
+        "command": "dispatch.rename",
+        "title": "Rename"
+      },
+      {
+        "command": "dispatch.delete",
+        "title": "Delete"
+      },
+      {
+        "command": "dispatch.editVariables",
+        "title": "Dispatch: Edit variables",
+        "icon": "$(symbol-variable)"
+      },
+      {
+        "command": "dispatch.editGlobals",
+        "title": "Dispatch: Edit global variables"
+      },
+      {
+        "command": "dispatch.export",
+        "title": "Dispatch: Export spaces to JSON"
+      },
+      {
+        "command": "dispatch.import",
+        "title": "Dispatch: Import spaces from JSON"
+      },
+      {
+        "command": "dispatch.clearHistory",
+        "title": "Dispatch: Clear history",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "dispatch.refresh",
+        "title": "Refresh",
+        "icon": "$(refresh)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "dispatch.newSpace",
+          "when": "view == dispatch.spaces",
+          "group": "navigation@1"
+        },
+        {
+          "command": "dispatch.refresh",
+          "when": "view == dispatch.spaces",
+          "group": "navigation@2"
+        },
+        {
+          "command": "dispatch.clearHistory",
+          "when": "view == dispatch.history",
+          "group": "navigation@1"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "dispatch.newRequest",
+          "when": "view == dispatch.spaces && viewItem == space",
+          "group": "inline"
+        },
+        {
+          "command": "dispatch.editVariables",
+          "when": "view == dispatch.spaces && viewItem == space",
+          "group": "inline"
+        },
+        {
+          "command": "dispatch.rename",
+          "when": "view == dispatch.spaces",
+          "group": "1_modify"
+        },
+        {
+          "command": "dispatch.delete",
+          "when": "view == dispatch.spaces",
+          "group": "1_modify"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Dispatch",
+      "properties": {
+        "dispatch.history.maxEntries": {
+          "type": "number",
+          "default": 100,
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "How many past calls to keep. Older entries are discarded."
+        },
+        "dispatch.history.storeResponseBodies": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Keep response bodies in history. Responses can contain tokens; turn this off to record only status, timing and headers."
+        },
+        "dispatch.request.timeoutMs": {
+          "type": "number",
+          "default": 30000,
+          "minimum": 1000,
+          "description": "How long to wait for a response before giving up."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run lint && npm test && npm run build",
+    "build": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --minify",
+    "watch": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --sourcemap --watch",
+    "compile": "tsc -p ./ --noEmit",
+    "lint": "eslint .",
+    "test": "npm run compile && esbuild src/*.test.ts --bundle --outdir=dist --out-extension:.js=.cjs --platform=node --format=cjs && node --test dist/*.test.cjs",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.9.2",
+    "esbuild": "^0.20.0",
+    "eslint": "^9.39.5",
+    "typescript": "^5.4.0",
+    "typescript-eslint": "^8.66.0"
+  }
+}

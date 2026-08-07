@@ -1,0 +1,15 @@
+node_modules/
+dist/
+*.vsix
+
+# Agent tooling config & memory — local only
+.claude/
+
+# Internal dev-only docs — never commit
+docs/PUBLISHING.md
+
+# Local scratch: exported collections often contain real endpoints
+*-export.json
+dispatch-export.json
+
+CLAUDE.local.md

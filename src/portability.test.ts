@@ -1,0 +1,91 @@
+// ABOUTME: Tests for export/import — above all, that exports never carry a secret value.
+// ABOUTME: Run with `npm test`.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { buildExport, parseImport, secretsNeedingValues, uniqueName } from "./portability";
+import { emptyAuth, emptyBody, type Workspace } from "./types";
+
+function workspace(): Workspace {
+  return {
+    version: 1,
+    globals: [{ key: "ua", value: "dispatch", secret: false }],
+    spaces: [{ id: "s1", name: "Acme", variables: [{ key: "token", value: "live-key", secret: true }] }],
+    requests: [
+      {
+        id: "r1",
+        spaceId: "s1",
+        name: "List users",
+        method: "GET",
+        url: "{{base}}/users",
+        params: [{ key: "page", value: "1", enabled: true }],
+        headers: [],
+        body: emptyBody(),
+        auth: { ...emptyAuth(), kind: "bearer", token: "{{token}}" },
+      },
+    ],
+  };
+}
+
+test("a secret's value never reaches the export", () => {
+  const file = buildExport(workspace(), "2026-08-07T00:00:00Z");
+  assert.equal(JSON.stringify(file).includes("live-key"), false);
+  assert.deepEqual(file.spaces[0].variables, [{ key: "token", value: "", secret: true }]);
+});
+
+test("plain variables and request definitions survive the round trip", () => {
+  const file = buildExport(workspace(), "2026-08-07T00:00:00Z");
+  const parsed = parseImport(JSON.parse(JSON.stringify(file)));
+  assert.ok(parsed);
+  if (!parsed) return;
+  assert.deepEqual(parsed.globals, [{ key: "ua", value: "dispatch", secret: false }]);
+  assert.equal(parsed.spaces[0].requests[0].url, "{{base}}/users");
+  assert.equal(parsed.spaces[0].requests[0].auth.kind, "bearer");
+  assert.equal(parsed.spaces[0].requests[0].params[0].key, "page");
+});
+
+test("internal ids are not exported — imports get fresh ones", () => {
+  const file = buildExport(workspace(), "2026-08-07T00:00:00Z");
+  const raw = JSON.stringify(file);
+  assert.equal(raw.includes('"id"'), false);
+  assert.equal(raw.includes("spaceId"), false);
+});
+
+test("a file from elsewhere is rejected", () => {
+  assert.equal(parseImport({ format: "postman", spaces: [] }), undefined);
+  assert.equal(parseImport(null), undefined);
+  assert.equal(parseImport("nope"), undefined);
+});
+
+test("hand-edited files import without crashing, dropping junk", () => {
+  const parsed = parseImport({
+    format: "dispatch",
+    spaces: [{ name: 42, requests: [{ method: "TELEPORT", url: null }] }],
+  });
+  assert.ok(parsed);
+  if (!parsed) return;
+  assert.equal(parsed.spaces[0].name, "Imported");
+  assert.equal(parsed.spaces[0].requests[0].method, "GET");
+  assert.equal(parsed.spaces[0].requests[0].url, "");
+});
+
+test("a secret value present in a tampered file is still not imported", () => {
+  const parsed = parseImport({
+    format: "dispatch",
+    spaces: [{ name: "X", variables: [{ key: "token", value: "leaked", secret: true }], requests: [] }],
+  });
+  assert.equal(parsed?.spaces[0].variables[0].value, "");
+});
+
+test("importing never overwrites an existing space name", () => {
+  assert.equal(uniqueName("Acme", []), "Acme");
+  assert.equal(uniqueName("Acme", ["Acme"]), "Acme (2)");
+  assert.equal(uniqueName("Acme", ["Acme", "Acme (2)"]), "Acme (3)");
+});
+
+test("secrets needing values are named per scope", () => {
+  const parsed = parseImport(buildExport(workspace(), "2026-08-07T00:00:00Z"));
+  assert.ok(parsed);
+  if (!parsed) return;
+  assert.deepEqual(secretsNeedingValues(parsed), ["Acme.token"]);
+});
