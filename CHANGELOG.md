@@ -3,6 +3,27 @@
 All notable changes to Postbox are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- **Request tab layout.** The address bar wraps instead of squashing the URL:
+  method, URL and Send stay together, and the secondary actions drop to their own
+  line when the tab is narrow. Below 640px the request and response panes stack
+  vertically, and the resize gutter turns horizontal to match.
+- **Keyboard send.** `Ctrl+Enter` / `Cmd+Enter` anywhere in the tab, or `Enter`
+  in the URL field, sends the request. The Send button reads "Sending…" and is
+  disabled until the response or failure arrives.
+- **Typing lists straight through.** `Enter` in the last value cell of params,
+  headers, form fields or variables starts a new row.
+- **Variables tab.** Save is disabled until something changes; the empty state
+  offers an "Add the first variable" button; the toolbar wraps on narrow tabs.
+- **History view.** Method colour, status and timing on their own lines, JSON
+  bodies syntax-coloured, sections spaced consistently.
+- **Shared controls.** One 28px control height, larger toggle switches with a
+  bigger hit area, consistent 16px panel padding, readable max widths on forms
+  and hints, and `prefers-reduced-motion` respected.
+
 ## [0.1.0] — 2026-08-07
 
 First release.

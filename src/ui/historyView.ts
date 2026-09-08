@@ -1,4 +1,4 @@
-// ABOUTME: Read-only view of one recorded call — request and response, as stored.
+// ABOUTME: Read-only view of one recorded call: request and response, as stored.
 // ABOUTME: Everything shown here has already been redacted by the send pipeline.
 
 import * as vscode from "vscode";
@@ -25,29 +25,38 @@ export class HistoryView {
     panel.webview.html = /* html */ `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="${csp(n)}">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
 ${baseStyles}
   body { overflow: auto; }
-  h2 { font-size: var(--label); font-weight: 600; text-transform: uppercase; letter-spacing: .06em;
-       color: var(--faint); margin: var(--sp-4) var(--sp-3) var(--sp-1); }
-  .head { padding: var(--sp-3); border-bottom: 1px solid var(--hairline); }
-  .url { font-family: var(--vscode-editor-font-family); word-break: break-all; }
-  .meta { color: var(--muted); margin-top: var(--sp-1); font-size: 12px; }
-  pre { margin: 0 var(--sp-3); padding: var(--sp-3); border-radius: var(--radius);
+  .actions { border-bottom: 1px solid var(--hairline); }
+  .head { padding: var(--sp-4); border-bottom: 1px solid var(--hairline); }
+  .line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) var(--sp-3); }
+  .method { font-family: var(--vscode-editor-font-family); font-weight: 600; letter-spacing: .03em; }
+  .m-GET { color: var(--ok); }
+  .m-POST { color: var(--info); }
+  .m-PUT, .m-PATCH { color: var(--warn); }
+  .m-DELETE { color: var(--bad); }
+  .url { font-family: var(--vscode-editor-font-family); word-break: break-all; min-width: 0; }
+  .meta { color: var(--muted); font-size: 12px; margin-top: var(--sp-2); }
+  .meta .code { font-weight: 600; font-family: var(--vscode-editor-font-family); }
+  section { padding: var(--sp-4) var(--sp-4) 0; }
+  section:last-child { padding-bottom: var(--sp-4); }
+  h2 { margin: 0 0 var(--sp-2); }
+  pre { margin: 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--radius);
         background: var(--vscode-textCodeBlock-background, transparent);
         border: 1px solid var(--hairline); overflow: auto; line-height: 1.6;
         white-space: pre-wrap; word-break: break-word;
         font-family: var(--vscode-editor-font-family); }
-  .ok { color: var(--vscode-charts-green, #2ea043); }
-  .bad { color: var(--vscode-charts-red, #f85149); }
-  .actions { display: flex; gap: var(--sp-2); align-items: center; padding: var(--sp-3);
-             border-bottom: 1px solid var(--hairline); }
-  .actions .why { font-size: 12px; color: var(--muted); }
+  .k-json { color: var(--vscode-symbolIcon-variableForeground); }
+  .s-json { color: var(--vscode-debugTokenExpression-string, #ce9178); }
+  .n-json { color: var(--vscode-debugTokenExpression-number, #b5cea8); }
+  .b-json { color: var(--vscode-debugTokenExpression-boolean, #569cd6); }
 </style></head>
 <body>
-<div class="actions">
-  <button id="again">Run again</button>
-  <span class="why">Re-sends this call; variables resolve again from the keychain.</span>
+<div class="toolbar actions">
+  <button class="primary" id="again">Run again</button>
+  <span class="hint">Re-sends this call. Variables resolve again from the keychain.</span>
 </div>
 <div id="root"></div>
 <script nonce="${n}" type="application/json" id="d">${data}</script>
@@ -64,29 +73,60 @@ ${baseStyles}
     (parent || root).appendChild(node);
     return node;
   };
+  const section = (title, fill) => {
+    const host = add('section');
+    add('h2', 'label', title, host);
+    fill(add('pre', null, undefined, host));
+  };
+  const headerLines = (headers) => headers.map(([k, v]) => k + ': ' + v).join('\\n');
+
+  function colourJson(text) {
+    const frag = document.createDocumentFragment();
+    const pattern = /("(?:\\\\.|[^"\\\\])*"\\s*:)|("(?:\\\\.|[^"\\\\])*")|(-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)|(true|false|null)/g;
+    let last = 0;
+    let m;
+    while ((m = pattern.exec(text)) !== null) {
+      if (m.index > last) { frag.appendChild(document.createTextNode(text.slice(last, m.index))); }
+      const span = document.createElement('span');
+      span.className = m[1] ? 'k-json' : m[2] ? 's-json' : m[3] ? 'n-json' : 'b-json';
+      span.textContent = m[0];
+      frag.appendChild(span);
+      last = pattern.lastIndex;
+    }
+    frag.appendChild(document.createTextNode(text.slice(last)));
+    return frag;
+  }
+
   const head = add('div', 'head');
-  add('div', 'url', e.method + '  ' + e.url, head);
-  const status = e.response
-    ? e.response.status + ' ' + e.response.statusText + ' · ' + e.response.durationMs + ' ms · ' + e.response.sizeBytes + ' bytes'
-    : 'Failed: ' + (e.error || 'unknown error');
-  add('div', 'meta ' + (e.response && e.response.status < 400 ? 'ok' : 'bad'), status, head);
+  const line = add('div', 'line', undefined, head);
+  add('span', 'method m-' + e.method, e.method, line);
+  add('span', 'url', e.url, line);
+  const ok = e.response && e.response.status < 400;
+  const meta = add('div', 'meta', undefined, head);
+  if (e.response) {
+    add('span', 'code ' + (ok ? 'ok' : 'bad'), e.response.status + ' ' + e.response.statusText, meta);
+    add('span', null, ' · ' + e.response.durationMs + ' ms · ' + e.response.sizeBytes + ' bytes', meta);
+  } else {
+    add('span', 'code bad', 'Failed', meta);
+    add('span', null, ' · ' + (e.error || 'unknown error'), meta);
+  }
   add('div', 'meta', e.spaceName + ' · ' + new Date(e.at).toLocaleString(), head);
 
   if (e.requestHeaders && e.requestHeaders.length) {
-    add('h2', null, 'Request headers');
-    add('pre', null, e.requestHeaders.map(([k, v]) => k + ': ' + v).join('\\n'));
+    section('Request headers', (pre) => { pre.textContent = headerLines(e.requestHeaders); });
   }
   if (e.requestBody) {
-    add('h2', null, 'Request body');
-    add('pre', null, e.requestBody);
+    section('Request body', (pre) => { pre.textContent = e.requestBody; });
   }
   if (e.response) {
-    add('h2', null, 'Response headers');
-    add('pre', null, e.response.headers.map(([k, v]) => k + ': ' + v).join('\\n'));
-    add('h2', null, 'Response body' + (e.response.bodyTruncated ? ' (truncated or not stored)' : ''));
-    let body = e.response.body;
-    try { body = JSON.stringify(JSON.parse(body), null, 2); } catch (_) { /* not json */ }
-    add('pre', null, body);
+    section('Response headers', (pre) => { pre.textContent = headerLines(e.response.headers); });
+    section('Response body' + (e.response.bodyTruncated ? ' (truncated or not stored)' : ''), (pre) => {
+      try {
+        pre.appendChild(colourJson(JSON.stringify(JSON.parse(e.response.body), null, 2)));
+      } catch (_) {
+        pre.textContent = e.response.body;
+      }
+    });
   }
 </script></body></html>`;
   }
