@@ -257,6 +257,18 @@ export const baseStyles = /* css */ `
   }
   .add-row button:hover { color: var(--vscode-foreground); border-color: var(--vscode-focusBorder); }
 
+  /* Method colour is the one bit of non-neutral language: it makes a tab
+     identifiable at a glance without reading the URL. */
+  .m-GET { color: var(--ok); }
+  .m-POST { color: var(--info); }
+  .m-PUT, .m-PATCH { color: var(--warn); }
+  .m-DELETE { color: var(--bad); }
+
+  .k-json { color: var(--vscode-symbolIcon-variableForeground); }
+  .s-json { color: var(--vscode-debugTokenExpression-string, #ce9178); }
+  .n-json { color: var(--vscode-debugTokenExpression-number, #b5cea8); }
+  .b-json { color: var(--vscode-debugTokenExpression-boolean, #569cd6); }
+
   /* ---- misc ------------------------------------------------------------ */
 
   .empty { color: var(--faint); }

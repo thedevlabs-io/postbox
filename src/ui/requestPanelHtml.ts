@@ -2,6 +2,7 @@
 // ABOUTME: Split from requestPanel.ts so neither file mixes UI text with extension logic.
 
 import { csp, nonce } from "./webview";
+import { baseScript } from "./script";
 import { baseStyles } from "./style";
 
 export function requestPanelHtml(): string {
@@ -35,12 +36,6 @@ ${baseStyles}
     min-width: 92px;
     flex: none;
   }
-  /* Method colour is the one bit of non-neutral language: it makes a tab
-     identifiable at a glance without reading the URL. */
-  .m-GET { color: var(--ok); }
-  .m-POST { color: var(--info); }
-  .m-PUT, .m-PATCH { color: var(--warn); }
-  .m-DELETE { color: var(--bad); }
 
   input.url {
     flex: 1 1 160px;
@@ -187,10 +182,6 @@ ${baseStyles}
   }
   .scroll.framed { display: flex; flex-direction: column; overflow: hidden; }
   iframe { flex: 1; width: 100%; border: 0; background: #fff; }
-  .k-json { color: var(--vscode-symbolIcon-variableForeground); }
-  .s-json { color: var(--vscode-debugTokenExpression-string, #ce9178); }
-  .n-json { color: var(--vscode-debugTokenExpression-number, #b5cea8); }
-  .b-json { color: var(--vscode-debugTokenExpression-boolean, #569cd6); }
 
   .placeholder {
     display: flex; flex-direction: column; gap: var(--sp-2);
@@ -319,6 +310,7 @@ ${baseStyles}
   </div>
 
 <script nonce="${n}">
+${baseScript}
   const vscode = acquireVsCodeApi();
   let request = null;
   let METHODS = [];
@@ -331,21 +323,6 @@ ${baseStyles}
   const el = (id) => document.getElementById(id);
   const push = () => { if (request) { vscode.postMessage({ type: 'change', request }); } };
   const show = (id, on) => { el(id).hidden = !on; };
-
-  function toggle(checked, title, onChange) {
-    const label = document.createElement('label');
-    label.className = 'switch';
-    label.title = title;
-    const box = document.createElement('input');
-    box.type = 'checkbox';
-    box.checked = checked;
-    box.addEventListener('change', () => onChange(box.checked));
-    const slider = document.createElement('span');
-    slider.className = 'slider';
-    label.appendChild(box);
-    label.appendChild(slider);
-    return label;
-  }
 
   function segmented(hostId, value, attr) {
     for (const button of el(hostId).querySelectorAll('button')) {
@@ -626,23 +603,6 @@ ${baseStyles}
   }
 
   const looksHtml = () => headerValue('content-type').toLowerCase().includes('html');
-
-  function colourJson(text) {
-    const frag = document.createDocumentFragment();
-    const pattern = /("(?:\\\\.|[^"\\\\])*"\\s*:)|("(?:\\\\.|[^"\\\\])*")|(-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)|(true|false|null)/g;
-    let last = 0;
-    let m;
-    while ((m = pattern.exec(text)) !== null) {
-      if (m.index > last) { frag.appendChild(document.createTextNode(text.slice(last, m.index))); }
-      const span = document.createElement('span');
-      span.className = m[1] ? 'k-json' : m[2] ? 's-json' : m[3] ? 'n-json' : 'b-json';
-      span.textContent = m[0];
-      frag.appendChild(span);
-      last = pattern.lastIndex;
-    }
-    frag.appendChild(document.createTextNode(text.slice(last)));
-    return frag;
-  }
 
   function paintResponse(failure) {
     const host = el('respBody');

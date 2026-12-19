@@ -29,6 +29,8 @@ src/
     store.ts        workspace.json + history.json in globalStorage; secrets in SecretStorage
   ui/
     webview.ts            shared nonce/CSP/JSON embedding
+    style.ts              shared stylesheet: tokens, controls, tables
+    script.ts             shared browser-side helpers: toggle switch, JSON colouring
     spacesTree.ts         the Spaces sidebar
     historyTree.ts        the History sidebar
     requestPanel.ts       request tab lifecycle and message routing
@@ -36,6 +38,7 @@ src/
     variablesPanel.ts     the Variables tab
     variablesPanelHtml.ts its markup/styles/script
     historyView.ts        read-only view of one recorded call
+    historyViewHtml.ts    its markup/styles/script
   commands/     one file per group: spaces, variables, copy, portability, history
   pipeline/
     run.ts        build -> send -> record redacted history -> hand response to the panel

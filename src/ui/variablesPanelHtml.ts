@@ -2,6 +2,7 @@
 // ABOUTME: Secret values render as password fields with a per-row reveal, never as plain text.
 
 import { csp, embed, nonce } from "./webview";
+import { baseScript } from "./script";
 import { baseStyles } from "./style";
 
 export interface VariablesPanelData {
@@ -92,6 +93,7 @@ ${baseStyles}
 
 <script nonce="${n}" type="application/json" id="data">${embed(data)}</script>
 <script nonce="${n}">
+${baseScript}
   const vscode = acquireVsCodeApi();
   const state = JSON.parse(document.getElementById('data').textContent);
   let variables = state.variables;
@@ -113,21 +115,6 @@ ${baseStyles}
     dirty = false;
     el('dirty').textContent = '';
     el('save').disabled = true;
-  }
-
-  function toggle(checked, title, onChange) {
-    const label = document.createElement('label');
-    label.className = 'switch';
-    label.title = title;
-    const box = document.createElement('input');
-    box.type = 'checkbox';
-    box.checked = checked;
-    box.addEventListener('change', () => onChange(box.checked));
-    const slider = document.createElement('span');
-    slider.className = 'slider';
-    label.appendChild(box);
-    label.appendChild(slider);
-    return label;
   }
 
   function render() {
