@@ -110,10 +110,6 @@ export function emptyBody(): Body {
   return { mode: "none", text: "", form: [] };
 }
 
-export function newId(seed: number, salt: string): string {
-  return `${seed.toString(36)}${salt}`;
-}
-
 export function emptyWorkspace(): Workspace {
   return { version: 1, spaces: [], requests: [], globals: [] };
 }
