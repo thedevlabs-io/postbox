@@ -23,6 +23,17 @@ All notable changes to Postbox are documented here. This project follows
 - **Shared controls.** One 28px control height, larger toggle switches with a
   bigger hit area, consistent 16px panel padding, readable max widths on forms
   and hints, and `prefers-reduced-motion` respected.
+- **Native in every theme.** Filled buttons take the theme's button border, so
+  Copy as, Variables, Send and Run again stay visible in Dark Modern and in
+  high-contrast themes. High-contrast themes also outline the pressed view
+  button, checked toggles and the control under the pointer.
+- **Clearer response states.** A progress bar shows while a call is in flight.
+  The view switcher and Copy appear only once there is a response. A failed call
+  shows as an error block with the reason.
+- **Readable sizes.** Response and body sizes read as B, KB or MB.
+- **Shortcut hints match your platform:** Cmd on macOS, Ctrl elsewhere.
+- **Marketplace listing.** Listed under Testing as well as Other, with more
+  search keywords, a gallery banner, and a README for first-time users.
 
 ## [0.1.0] — 2026-08-07
 
