@@ -20,7 +20,13 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
   };
 
   const space = store.space(request.spaceId);
-  const scope = await store.scopeFor(request.spaceId);
+  let scope;
+  try {
+    scope = await store.scopeFor(request.spaceId);
+  } catch (err) {
+    report(`Couldn't read variables from the keychain: ${err instanceof Error ? err.message : String(err)}`);
+    return;
+  }
 
   let pair;
   try {

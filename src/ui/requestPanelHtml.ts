@@ -2,6 +2,7 @@
 // ABOUTME: Split from requestPanel.ts so neither file mixes UI text with extension logic.
 
 import { csp, nonce } from "./webview";
+import { baseScript } from "./script";
 import { baseStyles } from "./style";
 
 export function requestPanelHtml(): string {
@@ -23,70 +24,85 @@ ${baseStyles}
 
   /* ---- address bar ------------------------------------------------------ */
 
-  .bar { display: flex; gap: var(--sp-2); padding: var(--sp-3); align-items: center; flex: none; }
+  /* The method/URL/Send group takes the row; the secondary actions sit to the
+     right and drop to their own line when the tab is too narrow for both. */
+  .bar { padding-bottom: var(--sp-2); }
+  .bar .address { flex: 1 1 320px; min-width: 0; }
+  .bar .actions { margin-left: auto; }
   select.method {
     font-family: var(--vscode-editor-font-family);
     font-weight: 600;
     letter-spacing: .03em;
-    padding-right: var(--sp-2);
-    min-width: 96px;
+    min-width: 92px;
+    flex: none;
   }
-  /* Method colour is the one bit of non-neutral language: it makes a tab
-     identifiable at a glance without reading the URL. */
-  select.method.m-GET { color: var(--vscode-charts-green, #2ea043); }
-  select.method.m-POST { color: var(--vscode-charts-blue, #4a9eff); }
-  select.method.m-PUT, select.method.m-PATCH { color: var(--vscode-charts-orange, #f47c20); }
-  select.method.m-DELETE { color: var(--vscode-charts-red, #f85149); }
 
   input.url {
-    flex: 1;
+    flex: 1 1 160px;
+    min-width: 0;
     font-family: var(--vscode-editor-font-family);
-    padding: 6px 10px;
   }
-  .bar .send { min-width: 74px; font-weight: 600; }
 
-  .chips { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding: 0 var(--sp-3) var(--sp-2); flex: none; }
+  .chips {
+    display: flex; flex-wrap: wrap; gap: var(--sp-1);
+    padding: 0 var(--sp-4) var(--sp-3); flex: none;
+  }
   .chips:empty { display: none; }
   .chip {
     font-family: var(--vscode-editor-font-family);
     font-size: 11px;
-    padding: 1px 8px;
+    line-height: 18px;
+    padding: 0 8px;
     border-radius: 999px;
     border: 1px solid transparent;
   }
   .chip.known {
-    color: var(--vscode-charts-green, #2ea043);
-    border-color: color-mix(in srgb, var(--vscode-charts-green, #2ea043) 45%, transparent);
+    color: var(--ok);
+    border-color: color-mix(in srgb, var(--ok) 45%, transparent);
   }
   .chip.unknown {
-    color: var(--vscode-charts-red, #f85149);
-    border-color: color-mix(in srgb, var(--vscode-charts-red, #f85149) 55%, transparent);
+    color: var(--bad);
+    border-color: color-mix(in srgb, var(--bad) 55%, transparent);
   }
 
   /* ---- split ------------------------------------------------------------ */
 
-  .split { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--hairline); }
+  .split {
+    flex: 1; display: flex; min-height: 0;
+    border-top: 1px solid var(--hairline);
+    --req-w: 42%;
+    --req-h: 45%;
+  }
   .col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-  .col.request { width: 42%; }
+  .col.request { width: var(--req-w); flex: none; }
   .col.response { flex: 1; }
-  .col.request.hidden { display: none; }
 
-  /* A hairline, with a wide invisible grab area — thin to look at, easy to hit. */
-  .gutter { position: relative; width: 1px; flex: none; background: var(--hairline); }
+  /* A hairline with a wide invisible grab area: thin to look at, easy to hit. */
+  .gutter { position: relative; flex: none; width: 1px; background: var(--hairline); }
   .gutter::after {
-    content: ""; position: absolute; top: 0; bottom: 0; left: -4px; right: -4px;
-    cursor: col-resize;
+    content: ""; position: absolute; inset: 0 -4px; cursor: col-resize;
   }
   .gutter:hover, .gutter.dragging { background: var(--vscode-focusBorder); }
-  .gutter.hidden { display: none; }
+
+  /* Below ~640px the panes sit one above the other and the gutter turns horizontal. */
+  .split.stacked { flex-direction: column; }
+  .split.stacked .col.request { width: auto; height: var(--req-h); }
+  .split.stacked .gutter { width: auto; height: 1px; }
+  .split.stacked .gutter::after { inset: -4px 0; cursor: row-resize; }
 
   /* ---- section tabs ------------------------------------------------------ */
 
-  .tabs { display: flex; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3) 0; flex: none; flex-wrap: wrap; }
+  .tabs {
+    display: flex; gap: var(--sp-1); flex-wrap: wrap; flex: none;
+    padding: var(--sp-2) var(--sp-4) 0;
+    border-bottom: 1px solid var(--hairline);
+  }
   .tabs button {
     background: transparent;
     color: var(--muted);
-    padding: 4px 10px 7px;
+    padding: 4px 10px 8px;
+    margin-bottom: -1px;
+    border: 0;
     border-bottom: 2px solid transparent;
     border-radius: 0;
   }
@@ -97,18 +113,20 @@ ${baseStyles}
   }
   .tabs .count {
     display: inline-block;
-    margin-left: 6px;
+    min-width: 16px;
     padding: 0 5px;
     border-radius: 999px;
     font-size: 10px;
+    line-height: 16px;
+    text-align: center;
     background: var(--vscode-badge-background);
     color: var(--vscode-badge-foreground);
   }
   .tabs .count:empty { display: none; }
 
-  .scroll { flex: 1; overflow: auto; min-height: 0; }
-  .pane { padding: var(--sp-3); display: none; }
+  .pane { padding: var(--sp-4); display: none; }
   .pane.active { display: block; }
+  .pane .hint { margin-top: var(--sp-3); }
 
   /* ---- body pane --------------------------------------------------------- */
 
@@ -139,7 +157,7 @@ ${baseStyles}
   .editor:focus-within { border-color: var(--vscode-focusBorder); }
   .editor-foot {
     display: flex; align-items: center; gap: var(--sp-2);
-    padding: var(--sp-1) var(--sp-2);
+    padding: var(--sp-1) var(--sp-3);
     border-top: 1px solid var(--hairline);
     font-size: 11px;
     color: var(--faint);
@@ -148,67 +166,67 @@ ${baseStyles}
 
   /* ---- auth pane --------------------------------------------------------- */
 
-  .field { display: block; margin-top: var(--sp-3); }
-  .field > span { display: block; margin-bottom: var(--sp-1); }
-  .field input { width: 100%; }
-  .auth-field { display: none; }
-  .auth-field.on { display: block; }
+  .auth-field { margin-top: var(--sp-4); }
 
   /* ---- response ---------------------------------------------------------- */
 
-  .status {
-    display: flex; gap: var(--sp-3); align-items: center; flex-wrap: wrap;
-    padding: var(--sp-2) var(--sp-3); flex: none;
-    border-bottom: 1px solid var(--hairline);
-  }
+  /* min-height matches the request tabs row, so the two header rows line up across the split. */
+  .status { padding: var(--sp-1) var(--sp-4); min-height: 41px; border-bottom: 1px solid var(--hairline); }
   .status .code { font-weight: 600; font-family: var(--vscode-editor-font-family); }
+  .status .code:empty { display: none; }
   .status .meta { font-size: 12px; color: var(--muted); }
-  .ok { color: var(--vscode-charts-green, #2ea043); }
-  .bad { color: var(--vscode-charts-red, #f85149); }
-  .status .spacer { margin-left: auto; }
   pre {
     margin: 0;
-    padding: var(--sp-3);
+    padding: var(--sp-4);
     font-family: var(--vscode-editor-font-family);
     line-height: 1.6;
     white-space: pre-wrap;
     word-break: break-word;
   }
-  iframe { width: 100%; height: 100%; border: 0; background: #fff; }
-  .frame-note {
-    padding: 6px var(--sp-3); font-size: 11px; color: var(--faint); flex: none;
-    border-bottom: 1px solid var(--hairline);
-  }
-  .warn {
-    padding: 6px var(--sp-3); font-size: 12px; flex: none;
-    background: var(--vscode-inputValidation-warningBackground, transparent);
-    border-bottom: 1px solid var(--hairline);
-  }
-  .k-json { color: var(--vscode-symbolIcon-variableForeground); }
-  .s-json { color: var(--vscode-debugTokenExpression-string, #ce9178); }
-  .n-json { color: var(--vscode-debugTokenExpression-number, #b5cea8); }
-  .b-json { color: var(--vscode-debugTokenExpression-boolean, #569cd6); }
+  .scroll.framed { display: flex; flex-direction: column; overflow: hidden; }
+  iframe { flex: 1; width: 100%; border: 0; background: #fff; }
 
-  .placeholder { padding: var(--sp-4) var(--sp-3); color: var(--faint); max-width: 46ch; }
-  .placeholder kbd {
-    font-family: var(--vscode-editor-font-family);
-    border: 1px solid var(--hairline);
-    border-bottom-width: 2px;
-    border-radius: 3px;
-    padding: 0 5px;
-    font-size: 11px;
+  .placeholder {
+    display: flex; flex-direction: column; gap: var(--sp-2);
+    padding: var(--sp-5) var(--sp-4); color: var(--faint); max-width: 48ch;
+  }
+
+  .failure {
+    margin: var(--sp-4);
+    padding: var(--sp-3) var(--sp-4);
+    border-left: 3px solid var(--vscode-inputValidation-errorBorder, var(--bad));
+    border-radius: var(--radius-sm);
+    background: var(--vscode-inputValidation-errorBackground, transparent);
+  }
+  .failure strong { display: block; margin-bottom: var(--sp-1); }
+  .failure pre { padding: 0; }
+
+  /* An indeterminate bar along the top of the response, the same cue VS Code views use. */
+  .progress { position: relative; height: 2px; overflow: hidden; flex: none; margin-bottom: -2px; }
+  .progress::before {
+    content: ""; position: absolute; inset: 0 auto 0 0; width: 30%;
+    background: var(--vscode-progressBar-background, var(--vscode-focusBorder));
+    animation: progress 1.2s ease-in-out infinite;
+  }
+  @keyframes progress { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+  @media (prefers-reduced-motion: reduce) {
+    .progress::before { animation: none; width: 100%; }
   }
 </style>
 </head>
 <body>
-  <div class="bar">
-    <select class="method" id="method" aria-label="HTTP method"></select>
-    <input class="url mono" id="url" spellcheck="false"
-           placeholder="https://api.example.com/{{path}}?id={{userId}}" aria-label="Request URL">
-    <button class="send" id="send">Send</button>
-    <button class="secondary" id="copy" title="Copy this request as curl, fetch or axios">Copy as…</button>
-    <button class="secondary" id="vars" title="Open the variables tab">Variables</button>
-    <button class="ghost" id="expand" title="Give the response the whole tab">Expand</button>
+  <div class="toolbar bar">
+    <div class="group address">
+      <select class="method" id="method" aria-label="HTTP method"></select>
+      <input class="url" id="url" spellcheck="false" autocomplete="off"
+             placeholder="https://api.example.com/{{path}}?id={{userId}}" aria-label="Request URL">
+      <button class="primary" id="send" title="Send the request (Ctrl+Enter)">Send</button>
+    </div>
+    <div class="group actions">
+      <button class="secondary" id="copy" title="Copy this request as curl, fetch or axios">Copy as…</button>
+      <button class="secondary" id="vars" title="Open the variables tab">Variables</button>
+      <button class="ghost" id="expand" title="Give the response the whole tab">Expand</button>
+    </div>
   </div>
   <div class="chips" id="chips"></div>
 
@@ -223,7 +241,7 @@ ${baseStyles}
       <div class="scroll">
         <div class="pane active" id="pane-params">
           <table class="grid" id="params"></table>
-          <p class="hint" style="margin-top:12px">Params stay in step with the URL above, in both directions.</p>
+          <p class="hint">Params stay in step with the URL above, in both directions.</p>
         </div>
 
         <div class="pane" id="pane-headers">
@@ -239,12 +257,12 @@ ${baseStyles}
               <button data-mode="form" aria-pressed="false">Form</button>
             </span>
             <span class="spacer"></span>
-            <button class="ghost" id="format" style="display:none">Format</button>
+            <button class="ghost" id="format" hidden>Format JSON</button>
           </div>
 
-          <div id="body-none" class="empty">No body is sent with this request.</div>
+          <p id="body-none" class="empty">No body is sent with this request.</p>
 
-          <div class="editor" id="body-editor" style="display:none">
+          <div class="editor" id="body-editor" hidden>
             <textarea id="body-text" spellcheck="false" aria-label="Request body"></textarea>
             <div class="editor-foot">
               <span id="body-kind">JSON</span>
@@ -253,10 +271,8 @@ ${baseStyles}
             </div>
           </div>
 
-          <table class="grid" id="form" style="display:none"></table>
-          <p class="hint" id="body-hint" style="display:none; margin-top:12px">
-            GET and HEAD are sent without a body.
-          </p>
+          <table class="grid" id="form" hidden></table>
+          <p class="hint" id="body-hint" hidden>GET and HEAD are sent without a body.</p>
         </div>
 
         <div class="pane" id="pane-auth">
@@ -267,24 +283,24 @@ ${baseStyles}
             <button data-kind="apiKey" aria-pressed="false">API key</button>
           </span>
 
-          <div class="auth-field" id="f-bearer">
+          <div class="auth-field narrow" id="f-bearer" hidden>
             <label class="field"><span class="label">Token</span>
               <input class="mono" id="auth-token" placeholder="{{token}}" spellcheck="false"></label>
           </div>
-          <div class="auth-field" id="f-basic">
+          <div class="auth-field narrow" id="f-basic" hidden>
             <label class="field"><span class="label">Username</span>
               <input class="mono" id="auth-user" placeholder="username" spellcheck="false"></label>
             <label class="field"><span class="label">Password</span>
               <input class="mono" id="auth-pass" placeholder="{{password}}" spellcheck="false"></label>
           </div>
-          <div class="auth-field" id="f-apikey">
+          <div class="auth-field narrow" id="f-apikey" hidden>
             <label class="field"><span class="label">Header name</span>
               <input class="mono" id="auth-header" placeholder="X-API-Key" spellcheck="false"></label>
             <label class="field"><span class="label">Key</span>
               <input class="mono" id="auth-key" placeholder="{{api_key}}" spellcheck="false"></label>
           </div>
-          <p class="hint" style="margin-top:16px">
-            Point these at a secret variable — <span class="mono">{{api_key}}</span> — so the value
+          <p class="hint narrow">
+            Point these at a secret variable, such as <span class="mono">{{api_key}}</span>, so the value
             stays in the OS keychain and out of exports.
           </p>
         </div>
@@ -292,33 +308,35 @@ ${baseStyles}
     </section>
 
     <div class="gutter" id="gutter" role="separator" aria-orientation="vertical"
-         title="Drag to resize · double-click to reset"></div>
+         title="Drag to resize. Double-click to reset."></div>
 
     <section class="col response" aria-label="Response">
-      <div class="warn" id="warn" style="display:none"></div>
-      <div class="status" id="status" style="display:none">
+      <div class="progress" id="progress" hidden></div>
+      <div class="banner warn" id="warn" hidden></div>
+      <div class="toolbar status" id="status" hidden>
         <span class="code" id="code"></span>
         <span class="meta" id="timing"></span>
         <span class="segmented" id="rtabs" role="group" aria-label="Response view">
           <button data-view="pretty" aria-pressed="true">Pretty</button>
           <button data-view="raw" aria-pressed="false">Raw</button>
-          <button data-view="preview" id="previewTab" aria-pressed="false" style="display:none">Preview</button>
+          <button data-view="preview" id="previewTab" aria-pressed="false" hidden>Preview</button>
           <button data-view="headers" aria-pressed="false">Headers</button>
         </span>
         <span class="spacer"></span>
-        <button class="ghost" id="copyResp">Copy</button>
+        <button class="ghost" id="copyResp" title="Copy the response body, or the headers when that view is open">Copy</button>
       </div>
       <div class="scroll" id="respBody">
         <div class="placeholder">
-          <p style="margin:0 0 8px">Press <kbd>Send</kbd> to make the call. The response lands here.</p>
-          <p class="hint" style="margin:0">Use <span class="mono">{{variables}}</span> anywhere in the
-          request — they're listed under the URL, green when they resolve.</p>
+          <p>Press <kbd>Send</kbd> or <kbd class="mod">Ctrl</kbd>+<kbd>Enter</kbd> to make the call. The response lands here.</p>
+          <p class="hint">Use <span class="mono">{{variables}}</span> anywhere in the request.
+          They're listed under the URL, green when they resolve.</p>
         </div>
       </div>
     </section>
   </div>
 
 <script nonce="${n}">
+${baseScript}
   const vscode = acquireVsCodeApi();
   let request = null;
   let METHODS = [];
@@ -326,24 +344,12 @@ ${baseStyles}
   let response = null;
   let view = 'pretty';
   let expanded = false;
+  let sending = false;
 
   const el = (id) => document.getElementById(id);
+  const MOD = navigator.userAgent.includes('Mac') ? 'Cmd' : 'Ctrl';
   const push = () => { if (request) { vscode.postMessage({ type: 'change', request }); } };
-
-  function toggle(checked, title, onChange) {
-    const label = document.createElement('label');
-    label.className = 'switch';
-    label.title = title;
-    const box = document.createElement('input');
-    box.type = 'checkbox';
-    box.checked = checked;
-    box.addEventListener('change', () => onChange(box.checked));
-    const slider = document.createElement('span');
-    slider.className = 'slider';
-    label.appendChild(box);
-    label.appendChild(slider);
-    return label;
-  }
+  const show = (id, on) => { el(id).hidden = !on; };
 
   function segmented(hostId, value, attr) {
     for (const button of el(hostId).querySelectorAll('button')) {
@@ -396,7 +402,7 @@ ${baseStyles}
       const isKnown = known.has(name);
       chip.className = 'chip ' + (isKnown ? 'known' : 'unknown');
       chip.textContent = '{{' + name + '}}';
-      chip.title = isKnown ? 'Defined — will be substituted' : 'Not defined in this space or globally';
+      chip.title = isKnown ? 'Defined. It will be substituted.' : 'Not defined in this space or globally.';
       host.appendChild(chip);
     }
     document.querySelectorAll('.grid input, input.url, #auth-token, #auth-user, #auth-pass, #auth-header, #auth-key')
@@ -454,18 +460,28 @@ ${baseStyles}
 
   // ---- tables ------------------------------------------------------------
 
+  const NOUN = { params: 'param', headers: 'header', form: 'field' };
+
   function renderTable(tableId, rows, onChange) {
     const table = el(tableId);
     table.innerHTML = '';
 
     const head = document.createElement('tr');
-    for (const [text, span] of [['', 1], ['Key', 1], ['Value', 1], ['', 1]]) {
+    for (const [text, cls] of [['', 'check'], ['Key', ''], ['Value', ''], ['', 'act']]) {
       const th = document.createElement('th');
       th.textContent = text;
-      th.colSpan = span;
+      th.className = cls;
       head.appendChild(th);
     }
     table.appendChild(head);
+
+    const addRow = () => {
+      rows.push({ key: '', value: '', enabled: true });
+      renderTable(tableId, rows, onChange);
+      onChange();
+      const inputs = el(tableId).querySelectorAll('tr.row input[type="text"], tr.row input:not([type])');
+      if (inputs.length) { inputs[inputs.length - 2].focus(); }
+    };
 
     rows.forEach((row, i) => {
       const tr = document.createElement('tr');
@@ -484,11 +500,21 @@ ${baseStyles}
         const input = document.createElement('input');
         input.value = row[field];
         input.placeholder = field;
+        input.spellcheck = false;
         input.addEventListener('input', () => {
           row[field] = input.value;
           markInput(input);
           onChange();
         });
+        // Enter in the last cell starts a new row, so a list can be typed straight through.
+        if (field === 'value') {
+          input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && i === rows.length - 1) {
+              e.preventDefault();
+              addRow();
+            }
+          });
+        }
         td.appendChild(input);
         tr.appendChild(td);
       }
@@ -497,8 +523,9 @@ ${baseStyles}
       ad.className = 'act';
       const x = document.createElement('button');
       x.className = 'x';
-      x.textContent = '✕';
-      x.title = 'Remove row';
+      x.innerHTML = ICON_CLOSE;
+      x.title = 'Remove ' + NOUN[tableId];
+      x.setAttribute('aria-label', 'Remove ' + NOUN[tableId]);
       x.addEventListener('click', () => {
         rows.splice(i, 1);
         renderTable(tableId, rows, onChange);
@@ -510,22 +537,16 @@ ${baseStyles}
       table.appendChild(tr);
     });
 
-    const addRow = document.createElement('tr');
-    addRow.className = 'add-row';
+    const foot = document.createElement('tr');
+    foot.className = 'add-row';
     const td = document.createElement('td');
     td.colSpan = 4;
     const add = document.createElement('button');
-    add.textContent = '+  Add ' + (tableId === 'headers' ? 'header' : tableId === 'form' ? 'field' : 'param');
-    add.addEventListener('click', () => {
-      rows.push({ key: '', value: '', enabled: true });
-      renderTable(tableId, rows, onChange);
-      onChange();
-      const inputs = el(tableId).querySelectorAll('tr.row input');
-      if (inputs.length) { inputs[inputs.length - 2].focus(); }
-    });
+    add.textContent = '+ Add ' + NOUN[tableId];
+    add.addEventListener('click', addRow);
     td.appendChild(add);
-    addRow.appendChild(td);
-    table.appendChild(addRow);
+    foot.appendChild(td);
+    table.appendChild(foot);
   }
 
   // ---- request rendering -------------------------------------------------
@@ -544,9 +565,9 @@ ${baseStyles}
   function paintAuth() {
     const kind = request.auth.kind;
     segmented('authkind', kind, 'kind');
-    el('f-bearer').className = 'auth-field' + (kind === 'bearer' ? ' on' : '');
-    el('f-basic').className = 'auth-field' + (kind === 'basic' ? ' on' : '');
-    el('f-apikey').className = 'auth-field' + (kind === 'apiKey' ? ' on' : '');
+    show('f-bearer', kind === 'bearer');
+    show('f-basic', kind === 'basic');
+    show('f-apikey', kind === 'apiKey');
   }
 
   function paintBody() {
@@ -554,18 +575,18 @@ ${baseStyles}
     const bodyless = request.method === 'GET' || request.method === 'HEAD';
     segmented('bodymode', mode, 'mode');
     const isText = mode === 'json' || mode === 'text';
-    el('body-none').style.display = mode === 'none' ? '' : 'none';
-    el('body-editor').style.display = isText ? '' : 'none';
-    el('form').style.display = mode === 'form' ? '' : 'none';
-    el('format').style.display = mode === 'json' ? '' : 'none';
+    show('body-none', mode === 'none');
+    show('body-editor', isText);
+    show('form', mode === 'form');
+    show('format', mode === 'json');
     el('body-kind').textContent = mode === 'json' ? 'JSON' : 'Plain text';
-    el('body-hint').style.display = bodyless && mode !== 'none' ? '' : 'none';
+    show('body-hint', bodyless && mode !== 'none');
     paintBodySize();
   }
 
   function paintBodySize() {
     const bytes = new TextEncoder().encode(el('body-text').value).length;
-    el('body-size').textContent = bytes ? bytes + ' bytes' : '';
+    el('body-size').textContent = bytes ? formatBytes(bytes) : '';
   }
 
   function paintMethod() {
@@ -610,53 +631,41 @@ ${baseStyles}
 
   const looksHtml = () => headerValue('content-type').toLowerCase().includes('html');
 
-  function colourJson(text) {
-    const frag = document.createDocumentFragment();
-    const pattern = /("(?:\\\\.|[^"\\\\])*"\\s*:)|("(?:\\\\.|[^"\\\\])*")|(-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)|(true|false|null)/g;
-    let last = 0;
-    let m;
-    while ((m = pattern.exec(text)) !== null) {
-      if (m.index > last) { frag.appendChild(document.createTextNode(text.slice(last, m.index))); }
-      const span = document.createElement('span');
-      span.className = m[1] ? 'k-json' : m[2] ? 's-json' : m[3] ? 'n-json' : 'b-json';
-      span.textContent = m[0];
-      frag.appendChild(span);
-      last = pattern.lastIndex;
-    }
-    frag.appendChild(document.createTextNode(text.slice(last)));
-    return frag;
-  }
-
   function paintResponse(failure) {
     const host = el('respBody');
     host.innerHTML = '';
-    host.style.display = '';
+    host.classList.remove('framed');
     if (failure) {
+      const box = document.createElement('div');
+      box.className = 'failure';
+      box.setAttribute('role', 'alert');
+      const title = document.createElement('strong');
+      title.textContent = 'The request did not complete';
       const pre = document.createElement('pre');
-      pre.className = 'bad';
       pre.textContent = failure;
-      host.appendChild(pre);
+      box.appendChild(title);
+      box.appendChild(pre);
+      host.appendChild(box);
       return;
     }
     if (!response) {
       const empty = document.createElement('div');
       empty.className = 'placeholder';
-      empty.textContent = 'Press Send to make the call. The response lands here.';
+      empty.textContent = sending ? 'Waiting for the server…' : 'Press Send to make the call. The response lands here.';
       host.appendChild(empty);
       return;
     }
 
     if (view === 'preview') {
       const note = document.createElement('div');
-      note.className = 'frame-note';
-      note.textContent = 'Rendered in a sandbox — scripts, forms and remote assets are blocked.';
+      note.className = 'banner';
+      note.textContent = 'Rendered in a sandbox. Scripts, forms and remote assets are blocked.';
       host.appendChild(note);
       const frame = document.createElement('iframe');
       frame.setAttribute('sandbox', '');
       frame.srcdoc = response.body;
       host.appendChild(frame);
-      host.style.display = 'flex';
-      host.style.flexDirection = 'column';
+      host.classList.add('framed');
       return;
     }
 
@@ -680,29 +689,65 @@ ${baseStyles}
     paintResponse();
   }
 
+  function setSending(on) {
+    sending = on;
+    const button = el('send');
+    button.disabled = on;
+    button.textContent = on ? 'Sending…' : 'Send';
+    show('progress', on);
+  }
+
+  function showResponseTools(on) {
+    show('rtabs', on);
+    show('copyResp', on);
+  }
+
+  function send() {
+    if (!request || sending) { return; }
+    setSending(true);
+    vscode.postMessage({ type: 'send', request });
+  }
+
   // ---- layout ------------------------------------------------------------
 
   function toggleExpand() {
     expanded = !expanded;
-    el('requestCol').classList.toggle('hidden', expanded);
-    el('gutter').classList.toggle('hidden', expanded);
+    el('requestCol').hidden = expanded;
+    el('gutter').hidden = expanded;
     el('expand').textContent = expanded ? 'Show request' : 'Expand';
+    el('expand').title = expanded ? 'Bring the request editor back' : 'Give the response the whole tab';
   }
+
+  (function responsive() {
+    const split = el('split');
+    const apply = (width) => {
+      const stacked = width < 640;
+      split.classList.toggle('stacked', stacked);
+      el('gutter').setAttribute('aria-orientation', stacked ? 'horizontal' : 'vertical');
+    };
+    apply(window.innerWidth);
+    new ResizeObserver((entries) => apply(entries[0].contentRect.width)).observe(document.body);
+  })();
 
   (function draggable() {
     const gutter = el('gutter');
     const split = el('split');
-    const col = el('requestCol');
     let dragging = false;
+
+    const clamp = (ratio) => Math.min(Math.max(ratio, 0.2), 0.8) * 100 + '%';
 
     window.addEventListener('mousemove', (e) => {
       if (!dragging) { return; }
       const rect = split.getBoundingClientRect();
-      const ratio = (e.clientX - rect.left) / rect.width;
-      col.style.width = (Math.min(Math.max(ratio, 0.2), 0.8) * 100) + '%';
+      if (split.classList.contains('stacked')) {
+        split.style.setProperty('--req-h', clamp((e.clientY - rect.top) / rect.height));
+      } else {
+        split.style.setProperty('--req-w', clamp((e.clientX - rect.left) / rect.width));
+      }
       e.preventDefault();
     });
     window.addEventListener('mouseup', () => {
+      if (!dragging) { return; }
       dragging = false;
       gutter.classList.remove('dragging');
       document.body.style.userSelect = '';
@@ -713,7 +758,10 @@ ${baseStyles}
       document.body.style.userSelect = 'none';
       e.preventDefault();
     });
-    gutter.addEventListener('dblclick', () => { col.style.width = '42%'; });
+    gutter.addEventListener('dblclick', () => {
+      split.style.removeProperty('--req-w');
+      split.style.removeProperty('--req-h');
+    });
   })();
 
   // ---- messages ----------------------------------------------------------
@@ -729,37 +777,40 @@ ${baseStyles}
       known = new Set(m.variables || []);
       paintChips();
     } else if (m.type === 'pending') {
-      el('status').style.display = 'flex';
-      el('code').textContent = '···';
+      setSending(true);
+      show('status', true);
+      el('code').textContent = '';
       el('code').className = 'code';
-      el('timing').textContent = 'Sending';
-      el('warn').style.display = 'none';
+      el('timing').textContent = 'Sending…';
+      showResponseTools(false);
+      show('warn', false);
       response = null;
       paintResponse();
     } else if (m.type === 'response') {
+      setSending(false);
       response = m.response;
-      el('status').style.display = 'flex';
+      show('status', true);
       el('code').textContent = response.status + ' ' + response.statusText;
       el('code').className = 'code ' + (response.status < 400 ? 'ok' : 'bad');
       el('timing').className = 'meta';
-      el('timing').textContent = response.durationMs + ' ms · ' + response.sizeBytes + ' bytes'
+      el('timing').textContent = response.durationMs + ' ms · ' + formatBytes(response.sizeBytes)
         + (response.bodyTruncated ? ' · truncated' : '');
-      el('previewTab').style.display = looksHtml() ? '' : 'none';
+      showResponseTools(true);
+      show('previewTab', looksHtml());
       if (view === 'preview' && !looksHtml()) { view = 'pretty'; }
       setView(looksHtml() && view === 'pretty' ? 'preview' : view);
-      if (m.missing && m.missing.length) {
-        el('warn').style.display = 'block';
-        el('warn').textContent = 'Sent as-is — no value for: ' + m.missing.map((k) => '{{' + k + '}}').join(', ');
-      } else {
-        el('warn').style.display = 'none';
-      }
+      const missing = m.missing || [];
+      show('warn', missing.length > 0);
+      el('warn').textContent = 'Sent as-is. No value for: ' + missing.map((k) => '{{' + k + '}}').join(', ');
     } else if (m.type === 'failed') {
+      setSending(false);
       response = null;
-      el('status').style.display = 'flex';
+      show('status', true);
       el('code').textContent = 'Failed';
       el('code').className = 'code bad';
       el('timing').textContent = '';
-      el('previewTab').style.display = 'none';
+      show('previewTab', false);
+      showResponseTools(false);
       paintResponse(m.message);
     }
   });
@@ -773,7 +824,13 @@ ${baseStyles}
     push();
   });
   el('url').addEventListener('input', syncParamsFromUrl);
-  el('send').addEventListener('click', () => vscode.postMessage({ type: 'send', request }));
+  el('url').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); send(); }
+  });
+  window.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); send(); }
+  });
+  el('send').addEventListener('click', send);
   el('vars').addEventListener('click', () =>
     vscode.postMessage({ type: 'variables', spaceId: request.spaceId }));
   el('copy').addEventListener('click', () => vscode.postMessage({ type: 'codegen', request }));
@@ -793,7 +850,7 @@ ${baseStyles}
       paintBodySize();
       push();
     } catch (_) {
-      el('body-kind').textContent = "Can't format — invalid JSON";
+      el('body-kind').textContent = "Can't format: invalid JSON";
       setTimeout(() => { el('body-kind').textContent = 'JSON'; }, 2200);
     }
   });
@@ -846,6 +903,9 @@ ${baseStyles}
       push();
     });
   }
+
+  document.querySelectorAll('kbd.mod').forEach((key) => { key.textContent = MOD; });
+  el('send').title = 'Send the request (' + MOD + '+Enter)';
 
   vscode.postMessage({ type: 'ready' });
 </script>

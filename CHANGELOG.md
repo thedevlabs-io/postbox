@@ -3,6 +3,38 @@
 All notable changes to Postbox are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- **Request tab layout.** The address bar wraps instead of squashing the URL:
+  method, URL and Send stay together, and the secondary actions drop to their own
+  line when the tab is narrow. Below 640px the request and response panes stack
+  vertically, and the resize gutter turns horizontal to match.
+- **Keyboard send.** `Ctrl+Enter` / `Cmd+Enter` anywhere in the tab, or `Enter`
+  in the URL field, sends the request. The Send button reads "Sending…" and is
+  disabled until the response or failure arrives.
+- **Typing lists straight through.** `Enter` in the last value cell of params,
+  headers, form fields or variables starts a new row.
+- **Variables tab.** Save is disabled until something changes; the empty state
+  offers an "Add the first variable" button; the toolbar wraps on narrow tabs.
+- **History view.** Method colour, status and timing on their own lines, JSON
+  bodies syntax-coloured, sections spaced consistently.
+- **Shared controls.** One 28px control height, larger toggle switches with a
+  bigger hit area, consistent 16px panel padding, readable max widths on forms
+  and hints, and `prefers-reduced-motion` respected.
+- **Native in every theme.** Filled buttons take the theme's button border, so
+  Copy as, Variables, Send and Run again stay visible in Dark Modern and in
+  high-contrast themes. High-contrast themes also outline the pressed view
+  button, checked toggles and the control under the pointer.
+- **Clearer response states.** A progress bar shows while a call is in flight.
+  The view switcher and Copy appear only once there is a response. A failed call
+  shows as an error block with the reason.
+- **Readable sizes.** Response and body sizes read as B, KB or MB.
+- **Shortcut hints match your platform:** Cmd on macOS, Ctrl elsewhere.
+- **Marketplace listing.** Listed under Testing as well as Other, with more
+  search keywords, a gallery banner, and a README for first-time users.
+
 ## [0.1.0] — 2026-08-07
 
 First release.
