@@ -102,6 +102,7 @@ ${baseStyles}
     color: var(--muted);
     padding: 4px 10px 8px;
     margin-bottom: -1px;
+    border: 0;
     border-bottom: 2px solid transparent;
     border-radius: 0;
   }
@@ -169,8 +170,10 @@ ${baseStyles}
 
   /* ---- response ---------------------------------------------------------- */
 
-  .status { padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--hairline); }
+  /* min-height matches the request tabs row, so the two header rows line up across the split. */
+  .status { padding: var(--sp-1) var(--sp-4); min-height: 41px; border-bottom: 1px solid var(--hairline); }
   .status .code { font-weight: 600; font-family: var(--vscode-editor-font-family); }
+  .status .code:empty { display: none; }
   .status .meta { font-size: 12px; color: var(--muted); }
   pre {
     margin: 0;
@@ -187,6 +190,28 @@ ${baseStyles}
     display: flex; flex-direction: column; gap: var(--sp-2);
     padding: var(--sp-5) var(--sp-4); color: var(--faint); max-width: 48ch;
   }
+
+  .failure {
+    margin: var(--sp-4);
+    padding: var(--sp-3) var(--sp-4);
+    border-left: 3px solid var(--vscode-inputValidation-errorBorder, var(--bad));
+    border-radius: var(--radius-sm);
+    background: var(--vscode-inputValidation-errorBackground, transparent);
+  }
+  .failure strong { display: block; margin-bottom: var(--sp-1); }
+  .failure pre { padding: 0; }
+
+  /* An indeterminate bar along the top of the response, the same cue VS Code views use. */
+  .progress { position: relative; height: 2px; overflow: hidden; flex: none; margin-bottom: -2px; }
+  .progress::before {
+    content: ""; position: absolute; inset: 0 auto 0 0; width: 30%;
+    background: var(--vscode-progressBar-background, var(--vscode-focusBorder));
+    animation: progress 1.2s ease-in-out infinite;
+  }
+  @keyframes progress { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+  @media (prefers-reduced-motion: reduce) {
+    .progress::before { animation: none; width: 100%; }
+  }
 </style>
 </head>
 <body>
@@ -195,7 +220,7 @@ ${baseStyles}
       <select class="method" id="method" aria-label="HTTP method"></select>
       <input class="url" id="url" spellcheck="false" autocomplete="off"
              placeholder="https://api.example.com/{{path}}?id={{userId}}" aria-label="Request URL">
-      <button class="primary" id="send" title="Send the request (Ctrl+Enter or Cmd+Enter)">Send</button>
+      <button class="primary" id="send" title="Send the request (Ctrl+Enter)">Send</button>
     </div>
     <div class="group actions">
       <button class="secondary" id="copy" title="Copy this request as curl, fetch or axios">Copy as…</button>
@@ -286,6 +311,7 @@ ${baseStyles}
          title="Drag to resize. Double-click to reset."></div>
 
     <section class="col response" aria-label="Response">
+      <div class="progress" id="progress" hidden></div>
       <div class="banner warn" id="warn" hidden></div>
       <div class="toolbar status" id="status" hidden>
         <span class="code" id="code"></span>
@@ -301,7 +327,7 @@ ${baseStyles}
       </div>
       <div class="scroll" id="respBody">
         <div class="placeholder">
-          <p>Press <kbd>Send</kbd> or <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to make the call. The response lands here.</p>
+          <p>Press <kbd>Send</kbd> or <kbd class="mod">Ctrl</kbd>+<kbd>Enter</kbd> to make the call. The response lands here.</p>
           <p class="hint">Use <span class="mono">{{variables}}</span> anywhere in the request.
           They're listed under the URL, green when they resolve.</p>
         </div>
@@ -321,6 +347,7 @@ ${baseScript}
   let sending = false;
 
   const el = (id) => document.getElementById(id);
+  const MOD = navigator.userAgent.includes('Mac') ? 'Cmd' : 'Ctrl';
   const push = () => { if (request) { vscode.postMessage({ type: 'change', request }); } };
   const show = (id, on) => { el(id).hidden = !on; };
 
@@ -496,7 +523,7 @@ ${baseScript}
       ad.className = 'act';
       const x = document.createElement('button');
       x.className = 'x';
-      x.textContent = '✕';
+      x.innerHTML = ICON_CLOSE;
       x.title = 'Remove ' + NOUN[tableId];
       x.setAttribute('aria-label', 'Remove ' + NOUN[tableId]);
       x.addEventListener('click', () => {
@@ -515,7 +542,7 @@ ${baseScript}
     const td = document.createElement('td');
     td.colSpan = 4;
     const add = document.createElement('button');
-    add.textContent = '+  Add ' + NOUN[tableId];
+    add.textContent = '+ Add ' + NOUN[tableId];
     add.addEventListener('click', addRow);
     td.appendChild(add);
     foot.appendChild(td);
@@ -559,7 +586,7 @@ ${baseScript}
 
   function paintBodySize() {
     const bytes = new TextEncoder().encode(el('body-text').value).length;
-    el('body-size').textContent = bytes ? bytes + ' bytes' : '';
+    el('body-size').textContent = bytes ? formatBytes(bytes) : '';
   }
 
   function paintMethod() {
@@ -609,10 +636,16 @@ ${baseScript}
     host.innerHTML = '';
     host.classList.remove('framed');
     if (failure) {
+      const box = document.createElement('div');
+      box.className = 'failure';
+      box.setAttribute('role', 'alert');
+      const title = document.createElement('strong');
+      title.textContent = 'The request did not complete';
       const pre = document.createElement('pre');
-      pre.className = 'bad';
       pre.textContent = failure;
-      host.appendChild(pre);
+      box.appendChild(title);
+      box.appendChild(pre);
+      host.appendChild(box);
       return;
     }
     if (!response) {
@@ -661,6 +694,12 @@ ${baseScript}
     const button = el('send');
     button.disabled = on;
     button.textContent = on ? 'Sending…' : 'Send';
+    show('progress', on);
+  }
+
+  function showResponseTools(on) {
+    show('rtabs', on);
+    show('copyResp', on);
   }
 
   function send() {
@@ -740,9 +779,10 @@ ${baseScript}
     } else if (m.type === 'pending') {
       setSending(true);
       show('status', true);
-      el('code').textContent = '···';
+      el('code').textContent = '';
       el('code').className = 'code';
-      el('timing').textContent = 'Sending';
+      el('timing').textContent = 'Sending…';
+      showResponseTools(false);
       show('warn', false);
       response = null;
       paintResponse();
@@ -753,8 +793,9 @@ ${baseScript}
       el('code').textContent = response.status + ' ' + response.statusText;
       el('code').className = 'code ' + (response.status < 400 ? 'ok' : 'bad');
       el('timing').className = 'meta';
-      el('timing').textContent = response.durationMs + ' ms · ' + response.sizeBytes + ' bytes'
+      el('timing').textContent = response.durationMs + ' ms · ' + formatBytes(response.sizeBytes)
         + (response.bodyTruncated ? ' · truncated' : '');
+      showResponseTools(true);
       show('previewTab', looksHtml());
       if (view === 'preview' && !looksHtml()) { view = 'pretty'; }
       setView(looksHtml() && view === 'pretty' ? 'preview' : view);
@@ -769,6 +810,7 @@ ${baseScript}
       el('code').className = 'code bad';
       el('timing').textContent = '';
       show('previewTab', false);
+      showResponseTools(false);
       paintResponse(m.message);
     }
   });
@@ -861,6 +903,9 @@ ${baseScript}
       push();
     });
   }
+
+  document.querySelectorAll('kbd.mod').forEach((key) => { key.textContent = MOD; });
+  el('send').title = 'Send the request (' + MOD + '+Enter)';
 
   vscode.postMessage({ type: 'ready' });
 </script>

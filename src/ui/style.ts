@@ -120,7 +120,7 @@ export const baseStyles = /* css */ `
     align-items: center;
     justify-content: center;
     gap: 6px;
-    border: none;
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
     padding: 4px 12px;
     cursor: pointer;
@@ -130,6 +130,9 @@ export const baseStyles = /* css */ `
   }
   button:hover { background: var(--vscode-button-hoverBackground, var(--vscode-button-background)); }
   button:disabled { opacity: .55; cursor: default; }
+  /* Some themes draw filled buttons with a border and no background. Dark Modern does this
+     for secondary buttons, and high-contrast themes do it for all buttons. */
+  button.primary, button.secondary { border-color: var(--vscode-button-border, transparent); }
   button.secondary {
     color: var(--vscode-button-secondaryForeground);
     background: var(--vscode-button-secondaryBackground);
@@ -245,6 +248,7 @@ export const baseStyles = /* css */ `
     line-height: 1;
   }
   .x:hover { background: transparent; color: var(--bad); }
+  .x svg { display: block; }
   .add-row td { padding: var(--sp-2) var(--sp-1) 0; }
   .add-row button {
     width: 100%;
@@ -278,6 +282,21 @@ export const baseStyles = /* css */ `
     flex: none;
     border-bottom: 1px solid var(--hairline);
   }
-  .banner.warn { background: var(--vscode-inputValidation-warningBackground, transparent); }
+  .banner.warn {
+    background: var(--vscode-inputValidation-warningBackground, transparent);
+    border-bottom-color: var(--vscode-inputValidation-warningBorder, var(--hairline));
+  }
   .bad-var { border-color: var(--vscode-inputValidation-errorBorder, #f85149) !important; }
+
+  /* ---- high contrast --------------------------------------------------- */
+
+  /* High-contrast themes leave most backgrounds unset. State shows as a border instead. */
+  .vscode-high-contrast button:hover:not(:disabled):not(:focus-visible) {
+    outline: 1px dashed var(--vscode-contrastActiveBorder);
+    outline-offset: -1px;
+  }
+  .vscode-high-contrast .segmented button[aria-pressed="true"],
+  .vscode-high-contrast .switch input:checked + .slider {
+    border-color: var(--vscode-contrastActiveBorder);
+  }
 `;

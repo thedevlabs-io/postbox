@@ -68,7 +68,7 @@ ${baseScript}
   const meta = add('div', 'meta', undefined, head);
   if (e.response) {
     add('span', 'code ' + (ok ? 'ok' : 'bad'), e.response.status + ' ' + e.response.statusText, meta);
-    add('span', null, ' · ' + e.response.durationMs + ' ms · ' + e.response.sizeBytes + ' bytes', meta);
+    add('span', null, ' · ' + e.response.durationMs + ' ms · ' + formatBytes(e.response.sizeBytes), meta);
   } else {
     add('span', 'code bad', 'Failed', meta);
     add('span', null, ' · ' + (e.error || 'unknown error'), meta);
