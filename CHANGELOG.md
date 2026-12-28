@@ -49,9 +49,9 @@ behind its name. What you delete in an old window comes back.
   isn't valid.
 - **A secret that a server sends back in another form stays out of the history**:
   inside Basic auth, as base64, or encoded for an address, a form or JSON. So does a
-  token that an error quotes. Postbox writes `{{name}}` there now. Older entries stay
-  as they are: "Clear history" removes them for good once you have reloaded every
-  window.
+  token that an error or the status text quotes, as in "401 Bad token abc". Postbox
+  writes `{{name}}` there now. Older entries stay as they are: "Clear history" removes
+  them for good once you have reloaded every window.
 - **A pasted address arrives as it is.** `%20` in the query was encoded once more, so
   the server searched for "two%20words" instead of "two words".
 - **Basic auth with a secret password works in a copied snippet**, and in a request
