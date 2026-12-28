@@ -13,6 +13,7 @@ import {
   type Variable,
   type Workspace,
 } from "../core/types";
+import { stamp, takeOver, takeOverHistory } from "../core/olderVersion";
 import type { Scope } from "../core/vars";
 import { SharedFile } from "./sharedFile";
 
@@ -37,11 +38,19 @@ export class Store {
 
   constructor(private readonly context: vscode.ExtensionContext) {
     const folder = context.globalStorageUri;
-    this.workspace = new SharedFile(folder, "workspace.json", (saved) => ({
-      ...emptyWorkspace(),
-      ...(saved as Partial<Workspace> | undefined),
-    }));
-    this.history = new SharedFile(folder, "history.json", (saved) => (saved ?? []) as HistoryEntry[]);
+    this.workspace = new SharedFile(folder, "workspace", {
+      revive: (saved): Workspace => ({
+        ...emptyWorkspace(),
+        ...(saved as Partial<Workspace> | undefined),
+      }),
+      stamp,
+      takeOver,
+    });
+    this.history = new SharedFile(folder, "history", {
+      revive: (saved) => (saved ?? []) as HistoryEntry[],
+      stamp: (next) => next,
+      takeOver: (mine, older) => this.newest(takeOverHistory(mine, older)),
+    });
     this.workspace.onDidChange(() => this.changed.fire());
     this.history.onDidChange(() => this.changed.fire());
     this.workspace.onDidChangeElsewhere((before) => {
@@ -55,9 +64,9 @@ export class Store {
     // The folder has to exist before VS Code can watch it.
     await vscode.workspace.fs.createDirectory(this.context.globalStorageUri);
     try {
-      await this.workspace.read();
+      await this.workspace.restore();
     } finally {
-      await this.history.read();
+      await this.history.restore();
     }
   }
 
@@ -240,9 +249,13 @@ export class Store {
     return this.history.value;
   }
 
-  addHistory(entry: HistoryEntry): Promise<void> {
+  private newest(entries: HistoryEntry[]): HistoryEntry[] {
     const max = vscode.workspace.getConfiguration().get<number>("postbox.history.maxEntries", 100);
-    return this.history.change((saved) => [entry, ...saved].slice(0, Math.max(1, max)));
+    return entries.slice(0, Math.max(1, max));
+  }
+
+  addHistory(entry: HistoryEntry): Promise<void> {
+    return this.history.change((saved) => this.newest([entry, ...saved]));
   }
 
   clearHistory(): Promise<void> {

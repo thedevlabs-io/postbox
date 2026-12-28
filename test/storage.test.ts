@@ -162,3 +162,14 @@ test("a file that another program holds for a moment is saved all the same", asy
   await first.addSpace("Billing");
   assert.equal((await saved()).spaces.length, 1);
 });
+
+test("a file that disappears comes back, whether a window is open or not", async () => {
+  await first.addSpace("Billing");
+  await rm(file("workspace.json"));
+  await first.addSpace("Internal");
+  assert.deepEqual((await saved()).spaces.map((space) => space.name), ["Billing", "Internal"]);
+
+  await rm(file("workspace.json"));
+  await new Store(context).load();
+  assert.deepEqual((await saved()).spaces.map((space) => space.name), ["Billing", "Internal"]);
+});

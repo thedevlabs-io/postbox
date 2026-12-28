@@ -68,11 +68,18 @@ export interface Space {
   variables: Variable[];
 }
 
+/** A short mark for the content of each thing in a workspace, by the id of the thing. */
+export type Marks = Partial<Record<string, string>>;
+
 export interface Workspace {
   version: 1;
   spaces: Space[];
   requests: RequestDef[];
   globals: Variable[];
+  /** What this file holds. A window with version 0.2.0 carries it along, see olderVersion.ts. */
+  marks?: Marks;
+  /** What windows with version 0.2.0 were known to hold when this file was saved. */
+  held?: Marks;
 }
 
 export interface ResponseSummary {

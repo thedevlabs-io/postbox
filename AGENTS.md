@@ -26,8 +26,9 @@ src/
     replay.ts       rebuilds a request from a recorded call
     naming.ts       names a request after its URL until someone names it
     variableEdits.ts merges the edits of a Variables tab into what is saved by now
+    olderVersion.ts takes over what a window that still runs version 0.2.0 saves
   storage/
-    sharedFile.ts   one JSON file that every window reads and writes; replaced in one step
+    sharedFile.ts   one JSON file that every window reads and writes, with a backup beside it
     store.ts        workspace.json + history.json in globalStorage; secrets in SecretStorage
   ui/
     webview.ts            shared nonce/CSP/JSON embedding
@@ -73,6 +74,20 @@ so `buildExport` leaves it out by its place: the Auth fields and the headers in
 
 `store.setVariables` is the only writer of secret values, and it blanks them in
 the JSON it persists.
+
+### Windows that still run version 0.2.0
+
+Version 0.2.0 loads the file once and writes its whole memory over it with every
+key. A window that was open during the update goes on like that until it is
+reloaded, and it can also be opened after this version has saved.
+
+- What this version saved last is in `*.backup.json` too, which 0.2.0 does not
+  know. When 0.2.0 wrote the file, `takeOver` adds its edits to the backup.
+- An edit differs from what that window had before. `marks` and `held` in
+  `workspace.json` tell what it had, because 0.2.0 carries them along.
+- Only the line break at the end tells who wrote a file. Keep it.
+
+`olderVersion.ts`, `marks` and `held` can go once nobody runs 0.2.0 any more.
 
 ## Conventions specific to this repo
 
