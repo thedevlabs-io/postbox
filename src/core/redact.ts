@@ -150,6 +150,12 @@ function placesOfSecret({ forms, bytes }: Secret, text: string, decoded: Decoded
   return [...forms.flatMap((form) => placesOf(form, text)), ...encoded];
 }
 
+/** Whether `text` holds `value`, in whatever form. */
+export function holds(text: string, value: string): boolean {
+  const trimmed = value.trim();
+  return trimmed !== "" && placesOfSecret(secretOf("", trimmed), text, withoutEncodings(text)).length > 0;
+}
+
 /** Writes {{name}} for every secret of the scope. The history is stored on disk, so no value may reach it. */
 export function redactor(scope: Scope): (text: string) => string {
   const secrets = [...scope.space, ...scope.globals]

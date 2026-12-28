@@ -21,7 +21,8 @@ src/
     vars.ts         {{name}} substitution, scope precedence, secret masking
     redact.ts       writes {{name}} for a secret in text that we did not write
     request.ts      RequestDef + scope -> a concrete call (buildRequest/buildPair)
-    send.ts         performs a built request with a timeout
+    send.ts         performs a built request with a timeout, and follows redirects
+    redirect.ts     the next call of a redirect; no credential reaches another host
     codegen.ts      curl / fetch / axios rendering
     portability.ts  export/import, defensively parsed
     replay.ts       rebuilds a request from a recorded call

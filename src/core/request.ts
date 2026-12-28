@@ -2,6 +2,7 @@
 // ABOUTME: Pure — no network here, so the exact wire format is unit-testable.
 
 import type { Auth, KeyValue, RequestDef } from "./types";
+import { holds } from "./redact";
 import { jsonEscape, maskSecrets, readablePlaceholders, substitute, type Scope } from "./vars";
 
 export interface BuiltRequest {
@@ -116,6 +117,37 @@ export function buildRequest(
   return { method: request.method, url, headers, body, missing };
 }
 
+/** What another host must not get when a server redirects the call. */
+export interface Credentials {
+  /** Names of headers, in small letters. */
+  headers: Set<string>;
+  body: boolean;
+}
+
+/** Whatever stands in such a header. The names differ from one API to the next. */
+const CREDENTIAL_NAME = /auth|cookie|credential|token|secret|session|passw|key|signature/i;
+
+function credentialsIn(request: RequestDef, scope: Scope, live: BuiltRequest, safe: BuiltRequest): Credentials {
+  const resolve = (text: string): string => substitute(text, scope).text;
+  const { kind, token, password } = request.auth;
+  const typed = { none: "", bearer: token, apiKey: token, basic: password }[kind];
+  // The safe twin differs exactly where a secret stands, in whatever encoding.
+  const isCredential = (text: string, twin: string | undefined): boolean =>
+    text !== twin || holds(text, resolve(typed));
+
+  const rows = live.headers
+    .slice(0, enabled(request.headers).length)
+    .filter(([name, value], i) => {
+      const [safeName, safeValue] = safe.headers[i];
+      return CREDENTIAL_NAME.test(name) || isCredential(name, safeName) || isCredential(value, safeValue);
+    });
+  const names = [...rows, ...authHeaders(request.auth, resolve)].map(([name]) => name.toLowerCase());
+  return {
+    headers: new Set(names),
+    body: live.body !== undefined && isCredential(live.body, safe.body),
+  };
+}
+
 export interface RequestPair {
   /** The call actually sent. Never persisted, copied or rendered. */
   live: BuiltRequest;
@@ -123,6 +155,7 @@ export interface RequestPair {
   safe: BuiltRequest;
   /** The address itself holds a secret, so an error that names the host must not be stored. */
   secretAddress: boolean;
+  credentials: Credentials;
 }
 
 /**
@@ -134,10 +167,12 @@ export interface RequestPair {
 export function buildPair(request: RequestDef, scope: Scope): RequestPair {
   const masked = maskSecrets(scope);
   const secretAddress = substitute(request.url, scope).text !== substitute(request.url, masked).text;
+  const live = buildRequest(request, scope);
   const safe = buildRequest(request, masked, secretAddress ? writtenUrl : encodedUrl);
   return {
-    live: buildRequest(request, scope),
+    live,
     safe: { ...safe, url: readablePlaceholders(safe.url) },
     secretAddress,
+    credentials: credentialsIn(request, scope, live, safe),
   };
 }

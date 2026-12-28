@@ -3,13 +3,22 @@
 
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import fs from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionContext } from "vscode";
 import { activate } from "../src/extension";
-import type { HistoryEntry, RequestDef, Variable, Workspace } from "../src/core/types";
+import type {
+  HistoryEntry,
+  RequestDef,
+  ResponseSummary,
+  Variable,
+  Workspace,
+} from "../src/core/types";
 import { GLOBAL_SCOPE, Store } from "../src/storage/store";
 import {
   answers,
@@ -21,6 +30,7 @@ import {
   tabs,
   trees,
   Uri,
+  type Message,
   type WebviewTab,
 } from "./support/vscode";
 
@@ -53,6 +63,12 @@ async function firstRun(): Promise<WebviewTab> {
   const tab = nextTab();
   await activate(context);
   return tab;
+}
+
+/** The answer to the next call from this tab. */
+async function answerIn(tab: WebviewTab): Promise<Message> {
+  const message = await tab.next();
+  return message.type === "response" || message.type === "failed" ? message : answerIn(tab);
 }
 
 test("the first run creates a space and opens a request in it", async () => {
@@ -217,12 +233,9 @@ test("a failed call says why, and leaves nothing of a secret in the history", as
   await settled();
 
   const failureOfCall = async (change: Partial<RequestDef>): Promise<unknown> => {
+    const answer = answerIn(tab);
     tab.send({ type: "send", request: { ...request, ...change } });
-    let message = await tab.next();
-    while (message.type !== "failed") {
-      message = await tab.next();
-    }
-    return message.message;
+    return (await answer).message;
   };
   assert.match(String(await failureOfCall({ url: "{{base}}/users" })), /connect ECONNREFUSED/);
   const auth = { ...request.auth, kind: "bearer" as const, token: "{{token}}x" };
@@ -235,6 +248,29 @@ test("a failed call says why, and leaves nothing of a secret in the history", as
   assert.equal(viaSecretAddress.url, "{{base}}/users");
   assert.equal(viaSecretAddress.error, "ECONNREFUSED");
   assert.ok(!history.includes("s3cret"));
+});
+
+test("the tab and the history say what a redirect left out", async (t) => {
+  const tab = await firstRun();
+  const [request] = (await saved()).requests;
+  const other = createServer((_request, response) => response.end("done")).listen(0, "127.0.0.1");
+  await once(other, "listening");
+  const location = `http://127.0.0.1:${(other.address() as AddressInfo).port}`;
+  const first = createServer((_request, response) =>
+    response.writeHead(307, { location }).end()
+  ).listen(0, "127.0.0.1");
+  await once(first, "listening");
+  t.after(() => [first, other].forEach((server) => server.close().closeAllConnections()));
+
+  const url = `http://127.0.0.1:${(first.address() as AddressInfo).port}`;
+  const auth = { ...request.auth, kind: "bearer", token: "typed" };
+  const answer = answerIn(tab);
+  tab.send({ type: "send", request: { ...request, url, auth } });
+  const notice = `The server redirected the call to ${location}. Not sent there: Authorization.`;
+  assert.equal(((await answer).response as ResponseSummary).notice, notice);
+  await settled();
+  const [entry] = JSON.parse(await readFile(join(folder, "history.json"), "utf8")) as HistoryEntry[];
+  assert.equal(entry.response?.notice, notice);
 });
 
 test("a failed save is told even when the Variables tab was closed right after it", async () => {

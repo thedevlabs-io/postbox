@@ -2,9 +2,12 @@
 // ABOUTME: The only module in core/ that touches the network.
 
 import type { ResponseSummary } from "./types";
-import type { BuiltRequest } from "./request";
+import { isRedirect, nextCall } from "./redirect";
+import type { BuiltRequest, Credentials } from "./request";
 
 export const MAX_STORED_BODY = 512 * 1024;
+/** As many as `fetch` follows. */
+const MAX_REDIRECTS = 20;
 
 /** `Headers.entries()` isn't in the DOM lib TypeScript ships for this target. */
 function responseHeaders(headers: Headers): [string, string][] {
@@ -35,18 +38,42 @@ export function failureOf(err: unknown, timeoutMs: number): Failure {
   };
 }
 
-export async function send(built: BuiltRequest, timeoutMs: number): Promise<ResponseSummary> {
+interface Answer {
+  response: Response;
+  notice?: string;
+}
+
+/** What was left out once stays out, also when a later redirect leads back. */
+async function follow(built: BuiltRequest, credentials: Credentials, signal: AbortSignal): Promise<Answer> {
+  let call = built;
+  let notice: string | undefined;
+  for (let count = 0; count <= MAX_REDIRECTS; count++) {
+    const { url, method, headers, body } = call;
+    const response = await fetch(url, { method, headers, body, signal, redirect: "manual" });
+    const location = response.headers.get("location");
+    if (!isRedirect(response.status) || location === null) {
+      return { response, notice };
+    }
+    await response.body?.cancel();
+    const { request, leftOut } = nextCall(call, credentials, response.status, location);
+    if (leftOut.length > 0) {
+      notice = `The server redirected the call to ${new URL(request.url).origin}. Not sent there: ${leftOut.join(", ")}.`;
+    }
+    call = request;
+  }
+  throw new Error("redirect count exceeded");
+}
+
+export async function send(
+  built: BuiltRequest,
+  credentials: Credentials,
+  timeoutMs: number
+): Promise<ResponseSummary> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const started = Date.now();
   try {
-    const response = await fetch(built.url, {
-      method: built.method,
-      headers: built.headers,
-      body: built.body,
-      signal: controller.signal,
-      redirect: "follow",
-    });
+    const { response, notice } = await follow(built, credentials, controller.signal);
     const text = await response.text();
     const durationMs = Date.now() - started;
     const sizeBytes = Buffer.byteLength(text, "utf8");
@@ -59,6 +86,7 @@ export async function send(built: BuiltRequest, timeoutMs: number): Promise<Resp
       bodyTruncated: tooBig,
       durationMs,
       sizeBytes,
+      notice,
     };
   } finally {
     clearTimeout(timer);

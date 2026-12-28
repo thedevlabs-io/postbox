@@ -74,6 +74,7 @@ ${baseScript}
     add('span', null, ' · ' + (e.error || 'unknown error'), meta);
   }
   add('div', 'meta', e.spaceName + ' · ' + new Date(e.at).toLocaleString(), head);
+  if (e.response && e.response.notice) { add('div', 'banner warn', e.response.notice); }
 
   if (e.requestHeaders && e.requestHeaders.length) {
     section('Request headers', (pre) => { pre.textContent = headerLines(e.requestHeaders); });

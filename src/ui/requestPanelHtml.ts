@@ -781,9 +781,10 @@ ${baseScript}
       show('previewTab', looksHtml());
       if (view === 'preview' && !looksHtml()) { view = 'pretty'; }
       setView(looksHtml() && view === 'pretty' ? 'preview' : view);
-      const missing = m.missing || [];
-      show('warn', missing.length > 0);
-      el('warn').textContent = 'Sent as-is. No value for: ' + missing.map((k) => '{{' + k + '}}').join(', ');
+      const missing = (m.missing || []).map((k) => '{{' + k + '}}').join(', ');
+      const notices = [missing && 'Sent as-is. No value for: ' + missing + '.', response.notice].filter(Boolean);
+      show('warn', notices.length > 0);
+      el('warn').textContent = notices.join(' ');
     } else if (m.type === 'failed') {
       setSending(false);
       response = null;

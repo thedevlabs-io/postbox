@@ -36,7 +36,7 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
     report("That URL isn't valid once variables are substituted.");
     return;
   }
-  const { live, safe, secretAddress } = pair;
+  const { live, safe, secretAddress, credentials } = pair;
 
   panel?.pending();
   const config = vscode.workspace.getConfiguration();
@@ -58,7 +58,7 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
   };
 
   try {
-    const response = await send(live, timeoutMs);
+    const response = await send(live, credentials, timeoutMs);
     // The panel shows the real response; only the stored copy is scrubbed, since
     // a response can echo back a secret we sent.
     panel?.respond(response, live.missing);
@@ -67,6 +67,8 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
       headers: response.headers.map(([k, v]) => [k, scrub(v)] as [string, string]),
       body: keepBody ? scrub(response.body) : "",
       bodyTruncated: response.bodyTruncated || !keepBody,
+      // It names a host, which can tell a part of a secret address.
+      notice: response.notice && !secretAddress ? scrub(response.notice) : undefined,
     };
   } catch (err) {
     const failure = failureOf(err, timeoutMs);
