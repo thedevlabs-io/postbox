@@ -3,6 +3,7 @@
 
 import type { Auth, KeyValue, RequestDef } from "./types";
 import { holds } from "./redact";
+import { encodeOnce } from "./urlParams";
 import { jsonEscape, maskSecrets, readablePlaceholders, substitute, type Scope } from "./vars";
 
 export interface BuiltRequest {
@@ -42,29 +43,25 @@ function authHeaders(auth: Auth, resolve: (text: string) => string): [string, st
   }
 }
 
-type Query = [string, string][];
-
 /** Throws when the address is no URL, so that nothing is sent somewhere unexpected. */
-function encodedUrl(address: string, query: Query): string {
+function encodedUrl(address: string, query: string): string {
   const url = new URL(address);
-  for (const [key, value] of query) {
-    url.searchParams.append(key, value);
-  }
+  url.search = [url.search, query].filter(Boolean).join("&");
   return url.toString();
 }
 
 /** The address as it is written, because "{{base}}/users" is no URL. */
-function writtenUrl(address: string, query: Query): string {
-  if (query.length === 0) {
+function writtenUrl(address: string, query: string): string {
+  if (query === "") {
     return address;
   }
-  return `${address}${address.includes("?") ? "&" : "?"}${new URLSearchParams(query).toString()}`;
+  return `${address}${address.includes("?") ? "&" : "?"}${query}`;
 }
 
 export function buildRequest(
   request: RequestDef,
   scope: Scope,
-  toUrl: (address: string, query: Query) => string = encodedUrl
+  toUrl: (address: string, query: string) => string = encodedUrl
 ): BuiltRequest {
   const missing: string[] = [];
   const collect = (result: { text: string; missing: string[] }): string => {
@@ -78,9 +75,9 @@ export function buildRequest(
   const resolve = (text: string): string => collect(substitute(text, scope));
 
   const address = resolve(request.url).trim();
-  const query = enabled(request.params).map(
-    (param): [string, string] => [resolve(param.key), resolve(param.value)]
-  );
+  const query = enabled(request.params)
+    .map(({ key, value }) => `${encodeOnce(key, resolve)}=${encodeOnce(value, resolve)}`)
+    .join("&");
   const url = toUrl(address, query);
 
   const headers: [string, string][] = enabled(request.headers).map((h) => [

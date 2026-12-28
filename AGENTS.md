@@ -20,6 +20,7 @@ src/
     types.ts        the data model + empty-value constructors
     vars.ts         {{name}} substitution, scope precedence, secret masking
     redact.ts       writes {{name}} for a secret in text that we did not write
+    urlParams.ts    the query of an address <-> the rows of the table, and how a row is sent
     request.ts      RequestDef + scope -> a concrete call (buildRequest/buildPair)
     send.ts         performs a built request with a timeout, and follows redirects
     redirect.ts     the next call of a redirect; no credential reaches another host

@@ -2,14 +2,18 @@
 // ABOUTME: History holds the redacted copy, so {{placeholders}} survive and re-resolve on send.
 
 import { emptyAuth, emptyBody, type HistoryEntry, type KeyValue, type RequestDef } from "./types";
-import { splitUrl } from "./urlParams";
+import { rowText, splitUrl } from "./urlParams";
 import { readablePlaceholders } from "./vars";
 
 /** A recorded URL is percent-encoded, so its query is decoded back into rows. */
 function splitRecorded(recorded: string): { url: string; params: KeyValue[] } {
   const { base } = splitUrl(recorded);
   const query = new URLSearchParams(recorded.slice(base.length + 1));
-  const params = [...query].map(([key, value]) => ({ key, value, enabled: true }));
+  const params = [...query].map(([key, value]) => ({
+    key: rowText(key),
+    value: rowText(value),
+    enabled: true,
+  }));
   return { url: readablePlaceholders(base), params };
 }
 
