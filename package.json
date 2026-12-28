@@ -2,7 +2,7 @@
   "name": "postbox",
   "displayName": "Postbox",
   "description": "A fast API client inside VS Code: spaces, variables, history, and exports that never carry your secrets.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "thedevlabs-io",
   "author": {
     "name": "thedevlabs-io"
@@ -262,7 +262,7 @@
     "watch": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --sourcemap --watch",
     "compile": "tsc -p ./ --noEmit",
     "lint": "eslint .",
-    "test": "npm run compile && esbuild test/*.test.ts --bundle --outdir=dist/test --out-extension:.js=.cjs --platform=node --format=cjs && node --test dist/test/*.test.cjs",
+    "test": "npm run compile && esbuild test/*.test.ts --bundle --alias:vscode=./test/support/vscode.ts --outdir=dist/test --out-extension:.js=.cjs --platform=node --format=cjs && node --test dist/test/*.test.cjs",
     "package": "vsce package"
   },
   "devDependencies": {

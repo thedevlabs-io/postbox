@@ -59,7 +59,6 @@ export class RequestPanel {
       } else if (msg.type === "change" && incoming) {
         callbacks.onChange(incoming);
       } else if (msg.type === "send" && incoming) {
-        callbacks.onChange(incoming);
         callbacks.onSend(incoming);
       } else if (msg.type === "codegen" && incoming) {
         callbacks.onCodegen(incoming);
@@ -74,6 +73,10 @@ export class RequestPanel {
 
   static close(requestId: string): void {
     RequestPanel.open.get(requestId)?.panel.dispose();
+  }
+
+  retitle(name: string): void {
+    this.panel.title = name;
   }
 
   load(request: RequestDef, variables: string[]): void {

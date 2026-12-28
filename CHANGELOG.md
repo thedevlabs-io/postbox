@@ -7,6 +7,38 @@ All notable changes to Postbox are documented here. This project follows
 
 ### Changed
 
+- **Native in every theme.** Filled buttons take the theme's button border, so
+  Copy as, Variables, Send and Run again stay visible in Dark Modern and in
+  high-contrast themes. High-contrast themes also outline the pressed view
+  button, checked toggles and the control under the pointer.
+- **Clearer response states.** A progress bar shows while a call is in flight.
+  The view switcher and Copy appear only once there is a response. A failed call
+  shows as an error block with the reason.
+- **Readable sizes.** Response and body sizes read as B, KB or MB.
+- **Shortcut hints match your platform:** Cmd on macOS, Ctrl elsewhere.
+- **Marketplace listing.** Listed under Testing as well as Other, with more
+  search keywords, a gallery banner, and a README for first-time users.
+
+## [0.2.0] - 2026-09-08
+
+### Added
+
+- **First-run welcome.** A single modal on first activation says what to set
+  up (a space per project, then a request inside it) and offers to create the
+  space straight away. It replaces the seeded "My API" example space.
+- **Requests name themselves.** New request no longer asks for a name. It opens
+  as "Untitled" and takes its name from the URL path as you type, for example
+  `/v1/users/{{id}}`. Rename it from the sidebar and your name sticks.
+- **New request with no spaces** creates the space first instead of stopping
+  with a message.
+
+### Removed
+
+- The first-run "My API" example space. The welcome flow and the sidebar's
+  "Create a space" link cover the empty state.
+
+### Changed
+
 - **Request tab layout.** The address bar wraps instead of squashing the URL:
   method, URL and Send stay together, and the secondary actions drop to their own
   line when the tab is narrow. Below 640px the request and response panes stack
@@ -23,17 +55,6 @@ All notable changes to Postbox are documented here. This project follows
 - **Shared controls.** One 28px control height, larger toggle switches with a
   bigger hit area, consistent 16px panel padding, readable max widths on forms
   and hints, and `prefers-reduced-motion` respected.
-- **Native in every theme.** Filled buttons take the theme's button border, so
-  Copy as, Variables, Send and Run again stay visible in Dark Modern and in
-  high-contrast themes. High-contrast themes also outline the pressed view
-  button, checked toggles and the control under the pointer.
-- **Clearer response states.** A progress bar shows while a call is in flight.
-  The view switcher and Copy appear only once there is a response. A failed call
-  shows as an error block with the reason.
-- **Readable sizes.** Response and body sizes read as B, KB or MB.
-- **Shortcut hints match your platform:** Cmd on macOS, Ctrl elsewhere.
-- **Marketplace listing.** Listed under Testing as well as Other, with more
-  search keywords, a gallery banner, and a README for first-time users.
 
 ## [0.1.0] — 2026-08-07
 

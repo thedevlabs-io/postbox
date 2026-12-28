@@ -20,13 +20,13 @@ import {
   deleteSpace,
   pickSpace,
   renameNode,
-  seedIfEmpty,
+  saveRequest,
 } from "./commands/spaces";
+import { welcomeOnce } from "./commands/welcome";
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const store = new Store(context);
   await store.load();
-  await seedIfEmpty(store);
 
   const spaces = new SpacesProvider(store);
   const history = new HistoryProvider(store);
@@ -37,6 +37,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     return [...scope.space, ...scope.globals].map((v) => v.key);
   };
 
+  const reportSaveFailure = (err: unknown): void => {
+    const reason = err instanceof Error ? err.message : String(err);
+    void vscode.window.showErrorMessage(`Postbox: couldn't save the request. ${reason}`);
+  };
+
   const openRequest = (requestId: string): void => {
     const request = store.request(requestId);
     if (!request) {
@@ -44,8 +49,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }
     void variableNames(request.spaceId).then((names) =>
       RequestPanel.show(request, {
-        onChange: (updated) => void store.updateRequest(updated),
-        onSend: (updated) => void runRequest(store, updated),
+        onChange: (updated) => void saveRequest(store, updated).catch(reportSaveFailure),
+        onSend: (updated) => {
+          void saveRequest(store, updated).catch(reportSaveFailure);
+          void runRequest(store, updated);
+        },
         onCodegen: (updated) => void copyAsCode(store, updated),
         onCopyResponse: (text) => void copyResponse(text),
         onEditVariables: (spaceId) => void openVariables(store, spaceId),
@@ -82,12 +90,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
     vscode.commands.registerCommand("postbox.newRequest", async (node?: SpaceNode) => {
       const spaceId = node?.spaceId ?? (await pickSpace(store));
-      if (!spaceId) {
-        return;
-      }
-      const requestId = await createRequest(store, spaceId);
-      if (requestId) {
-        openRequest(requestId);
+      if (spaceId) {
+        openRequest(await createRequest(store, spaceId));
       }
     }),
 
@@ -131,6 +135,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("postbox.refresh", () => store.load()),
 
     new vscode.Disposable(() => VariablesPanel.close())
+  );
+
+  // Not awaited: the sidebar must work while the welcome waits for an answer.
+  void welcomeOnce(context, store, openRequest).catch((err: unknown) =>
+    vscode.window.showErrorMessage(`Postbox: ${err instanceof Error ? err.message : String(err)}`)
   );
 }
 
