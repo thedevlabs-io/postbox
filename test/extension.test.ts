@@ -237,6 +237,17 @@ test("a failed call says why, and leaves nothing of a secret in the history", as
   assert.ok(!history.includes("s3cret"));
 });
 
+test("a failed save is told even when the Variables tab was closed right after it", async () => {
+  await activate(context);
+  await commands.executeCommand("postbox.editGlobals");
+  const [tab] = tabs;
+  await writeFile(workspaceFile(), "{ half a fi");
+  tab.send({ type: "save", scopeId: GLOBAL_SCOPE, loaded: [], variables: [] });
+  tab.dispose();
+  await settled();
+  assert.ok(shown.some((text) => text.includes("couldn't save the variables")));
+});
+
 test("an export names the requests whose typed credentials it leaves out", async () => {
   const tab = await firstRun();
   const [request] = (await saved()).requests;

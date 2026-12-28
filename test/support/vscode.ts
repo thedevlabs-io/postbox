@@ -77,7 +77,8 @@ export class WebviewTab {
   private readonly received = new EventEmitter<Message>();
   private readonly closed = new EventEmitter<void>();
 
-  readonly webview = {
+  private isClosed = false;
+  private readonly page = {
     html: "",
     postMessage: (message: Message): void => {
       this.posted.push(message);
@@ -89,9 +90,17 @@ export class WebviewTab {
 
   constructor(public title: string) {}
 
+  get webview() {
+    if (this.isClosed) {
+      throw new Error("Webview is disposed");
+    }
+    return this.page;
+  }
+
   reveal(): void {}
 
   dispose(): void {
+    this.isClosed = true;
     tabs.splice(tabs.indexOf(this), 1);
     this.closed.fire();
   }
