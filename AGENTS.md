@@ -24,7 +24,7 @@ src/
     codegen.ts      curl / fetch / axios rendering
     portability.ts  export/import, defensively parsed
     replay.ts       rebuilds a request from a recorded call
-    seed.ts         the first-run starter space and request
+    naming.ts       names a request after its URL until someone names it
   storage/
     store.ts        workspace.json + history.json in globalStorage; secrets in SecretStorage
   ui/
@@ -36,7 +36,7 @@ src/
     variablesPanel.ts     the Variables tab
     variablesPanelHtml.ts its markup/styles/script
     historyView.ts        read-only view of one recorded call
-  commands/     one file per group: spaces, variables, copy, portability, history
+  commands/     one file per group: spaces, variables, copy, portability, history, welcome
   pipeline/
     run.ts        build -> send -> record redacted history -> hand response to the panel
   extension.ts    activation only: wires store, trees and commands together

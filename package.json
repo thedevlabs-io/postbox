@@ -2,7 +2,7 @@
   "name": "postbox",
   "displayName": "Postbox",
   "description": "A fast API client inside VS Code: spaces, variables, history, and exports that never carry your secrets.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "thedevlabs-io",
   "author": {
     "name": "thedevlabs-io"

@@ -1,14 +1,15 @@
-// ABOUTME: Space and request commands — create, rename, delete, and the first-run seed.
+// ABOUTME: Space and request commands: create, save, rename and delete.
 // ABOUTME: Each takes the store and returns what the caller needs to open next.
 
 import * as vscode from "vscode";
 import type { Store } from "../storage/store";
-import { starterRequest, STARTER_SPACE, STARTER_VARIABLE } from "../core/seed";
+import { nameAfterEdit, UNTITLED } from "../core/naming";
+import type { RequestDef } from "../core/types";
+import { RequestPanel } from "../ui/requestPanel";
 
 export async function pickSpace(store: Store): Promise<string | undefined> {
   if (store.spaces.length === 0) {
-    void vscode.window.showInformationMessage("Postbox: create a space first.");
-    return undefined;
+    return createSpace(store);
   }
   if (store.spaces.length === 1) {
     return store.spaces[0].id;
@@ -23,7 +24,8 @@ export async function pickSpace(store: Store): Promise<string | undefined> {
 export async function createSpace(store: Store): Promise<string | undefined> {
   const name = await vscode.window.showInputBox({
     title: "New space",
-    prompt: "A group of requests that share variables — e.g. “thedevlabs API”",
+    prompt: "One per project. Requests in a space share its variables.",
+    placeHolder: "e.g. thedevlabs API",
   });
   if (!name?.trim()) {
     return undefined;
@@ -32,17 +34,22 @@ export async function createSpace(store: Store): Promise<string | undefined> {
   return space.id;
 }
 
-export async function createRequest(store: Store, spaceId: string): Promise<string | undefined> {
-  const name = await vscode.window.showInputBox({
-    title: "New request",
-    prompt: "What does this call do?",
-    value: "Untitled request",
-  });
-  if (!name?.trim()) {
-    return undefined;
-  }
-  const request = await store.addRequest(spaceId, name.trim());
+export async function createRequest(store: Store, spaceId: string): Promise<string> {
+  const request = await store.addRequest(spaceId, UNTITLED);
   return request.id;
+}
+
+/** Save what the tab holds. The name comes from the store, because the tab never edits it. */
+export function saveRequest(store: Store, request: RequestDef): Promise<void> {
+  const saved = store.request(request.id);
+  if (!saved) {
+    return Promise.resolve();
+  }
+  request.name = nameAfterEdit(saved.name, saved.url, request.url);
+  if (request.name !== saved.name) {
+    RequestPanel.get(request.id)?.retitle(request.name);
+  }
+  return store.updateRequest(request);
 }
 
 export async function renameNode(store: Store, id: string): Promise<void> {
@@ -50,6 +57,7 @@ export async function renameNode(store: Store, id: string): Promise<void> {
   const name = await vscode.window.showInputBox({ title: "Rename", value: current });
   if (name?.trim()) {
     await store.rename(id, name.trim());
+    RequestPanel.get(id)?.retitle(name.trim());
   }
 }
 
@@ -83,17 +91,4 @@ export async function deleteRequest(store: Store, requestId: string): Promise<bo
   }
   await store.deleteRequest(requestId);
   return true;
-}
-
-/**
- * First run only: a space with a working example, so the extension opens with
- * something you can press Send on.
- */
-export async function seedIfEmpty(store: Store): Promise<void> {
-  if (store.spaces.length > 0 || store.historyEntries.length > 0) {
-    return;
-  }
-  const space = await store.addSpace(STARTER_SPACE);
-  await store.setVariables(space.id, [STARTER_VARIABLE]);
-  await store.addRequestFrom(space.id, starterRequest());
 }

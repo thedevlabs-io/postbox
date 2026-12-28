@@ -1,10 +1,9 @@
-// ABOUTME: Tests for rebuilding a request from a recorded call, and for the first-run seed.
+// ABOUTME: Tests for rebuilding a request from a recorded call.
 // ABOUTME: Run with `npm test`.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { requestFromHistory } from "../src/core/replay";
-import { starterRequest } from "../src/core/seed";
 import type { HistoryEntry } from "../src/core/types";
 
 function entry(overrides: Partial<HistoryEntry> = {}): HistoryEntry {
@@ -63,11 +62,4 @@ test("a body with no json content type is restored as text", () => {
 
 test("no body recorded means no body mode", () => {
   assert.equal(requestFromHistory(entry()).body.mode, "none");
-});
-
-test("the starter request is runnable as-is", () => {
-  const starter = starterRequest();
-  assert.equal(starter.method, "GET");
-  assert.ok(starter.url.includes("{{base}}"));
-  assert.equal(starter.auth.kind, "none");
 });

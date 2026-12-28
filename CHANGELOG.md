@@ -5,6 +5,24 @@ All notable changes to Postbox are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-09-08
+
+### Added
+
+- **First-run welcome.** A single modal on first activation says what to set
+  up (a space per project, then a request inside it) and offers to create the
+  space straight away. It replaces the seeded "My API" example space.
+- **Requests name themselves.** New request no longer asks for a name. It opens
+  as "Untitled" and takes its name from the URL path as you type, for example
+  `/v1/users/{{id}}`. Rename it from the sidebar and your name sticks.
+- **New request with no spaces** creates the space first instead of stopping
+  with a message.
+
+### Removed
+
+- The first-run "My API" example space. The welcome flow and the sidebar's
+  "Create a space" link cover the empty state.
+
 ### Changed
 
 - **Request tab layout.** The address bar wraps instead of squashing the URL:
