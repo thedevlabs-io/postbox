@@ -88,10 +88,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
     vscode.commands.registerCommand("postbox.delete", async (node?: SpaceNode | RequestNode) => {
       if (node instanceof SpaceNode) {
-        for (const request of store.requestsIn(node.spaceId)) {
-          RequestPanel.close(request.id);
+        const requests = store.requestsIn(node.spaceId);
+        if (await deleteSpace(store, node.spaceId)) {
+          requests.forEach((request) => RequestPanel.close(request.id));
         }
-        await deleteSpace(store, node.spaceId);
       } else if (node instanceof RequestNode) {
         if (await deleteRequest(store, node.requestId)) {
           RequestPanel.close(node.requestId);

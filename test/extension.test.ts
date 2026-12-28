@@ -245,3 +245,14 @@ test("an export names the requests whose typed credentials it leaves out", async
   assert.ok(!(await readFile(target, "utf8")).includes("typed-token"));
   assert.match(shown.at(-1) ?? "", /credentials were left out of: \/users/);
 });
+
+test("the tabs of a space close once its delete is confirmed, not before", async () => {
+  await firstRun();
+  const [space] = trees.get("postbox.spaces")?.getChildren() ?? [];
+  await commands.executeCommand("postbox.delete", space);
+  assert.equal(tabs.length, 1);
+
+  answers.push("Delete");
+  await commands.executeCommand("postbox.delete", space);
+  assert.deepEqual(tabs, []);
+});
