@@ -91,6 +91,8 @@ export interface ResponseSummary {
   bodyTruncated: boolean;
   durationMs: number;
   sizeBytes: number;
+  /** Something about the call that explains the answer, in a sentence. */
+  notice?: string;
 }
 
 export interface HistoryEntry {

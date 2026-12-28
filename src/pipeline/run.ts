@@ -4,15 +4,17 @@
 import * as vscode from "vscode";
 import { buildPair } from "../core/request";
 import { failureOf, send } from "../core/send";
-import { redactSecrets, secretValues } from "../core/vars";
+import { redactor } from "../core/redact";
 import type { HistoryEntry, RequestDef } from "../core/types";
 import type { Store } from "../storage/store";
 import { reasonOf, showFailure } from "../ui/failure";
 import { RequestPanel } from "../ui/requestPanel";
 
 export async function runRequest(store: Store, request: RequestDef): Promise<void> {
-  const panel = RequestPanel.get(request.id);
+  // The tab can be closed before the answer comes, and a closed tab throws.
+  const openTab = (): RequestPanel | undefined => RequestPanel.get(request.id);
   const report = (message: string): void => {
+    const panel = openTab();
     if (panel) {
       panel.fail(message);
     } else {
@@ -36,15 +38,14 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
     report("That URL isn't valid once variables are substituted.");
     return;
   }
-  const { live, safe, secretAddress } = pair;
+  const { live, safe, secretAddress, credentials } = pair;
 
-  panel?.pending();
+  openTab()?.pending();
   const config = vscode.workspace.getConfiguration();
   const timeoutMs = config.get<number>("postbox.request.timeoutMs", 30000);
   const keepBody = config.get<boolean>("postbox.history.storeResponseBodies", true);
 
-  const secrets = secretValues(scope);
-  const scrub = (text: string): string => redactSecrets(text, secrets);
+  const scrub = redactor(scope);
   const entry: HistoryEntry = {
     id: store.newHistoryId(),
     at: Date.now(),
@@ -59,15 +60,17 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
   };
 
   try {
-    const response = await send(live, timeoutMs);
+    const response = await send(live, credentials, timeoutMs);
     // The panel shows the real response; only the stored copy is scrubbed, since
     // a response can echo back a secret we sent.
-    panel?.respond(response, live.missing);
+    openTab()?.respond(response, live.missing);
     entry.response = {
       ...response,
       headers: response.headers.map(([k, v]) => [k, scrub(v)] as [string, string]),
       body: keepBody ? scrub(response.body) : "",
       bodyTruncated: response.bodyTruncated || !keepBody,
+      // It names a host, which can tell a part of a secret address.
+      notice: response.notice && !secretAddress ? scrub(response.notice) : undefined,
     };
   } catch (err) {
     const failure = failureOf(err, timeoutMs);

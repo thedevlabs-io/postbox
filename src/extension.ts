@@ -10,7 +10,7 @@ import { HistoryView } from "./ui/historyView";
 import { VariablesPanel } from "./ui/variablesPanel";
 import { showFailure } from "./ui/failure";
 import { openRequest, refreshTabs } from "./commands/requestTabs";
-import { openVariables } from "./commands/variables";
+import { openVariables, refreshVariables } from "./commands/variables";
 import { exportSpaces, importSpaces } from "./commands/portability";
 import { clearHistory, runAgain } from "./commands/history";
 import {
@@ -43,6 +43,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   const open = (requestId: string): void => openRequest(store, requestId);
   store.onDidChangeElsewhere((requestIds) => refreshTabs(store, requestIds));
+  store.onDidChange(() => refreshVariables(store));
 
   const entryFor = (id: string) => store.historyEntries.find((e) => e.id === id);
 

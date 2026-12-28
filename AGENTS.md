@@ -19,8 +19,11 @@ src/
   core/       pure logic, no vscode import — unit-tested from test/
     types.ts        the data model + empty-value constructors
     vars.ts         {{name}} substitution, scope precedence, secret masking
+    redact.ts       writes {{name}} for a secret in text that we did not write
+    urlParams.ts    the query of an address <-> the rows of the table, and how a row is sent
     request.ts      RequestDef + scope -> a concrete call (buildRequest/buildPair)
-    send.ts         performs a built request with a timeout
+    send.ts         performs a built request with a timeout, and follows redirects
+    redirect.ts     the next call of a redirect; no credential reaches another host
     codegen.ts      curl / fetch / axios rendering
     portability.ts  export/import, defensively parsed
     replay.ts       rebuilds a request from a recorded call
@@ -65,8 +68,9 @@ encoding, form encoding and base64 (Basic auth) all hide the raw value from any
 such search, which is exactly how the first version leaked.
 
 Data we did not construct (response bodies, headers and error messages) is
-scrubbed with `redactSecrets`, which is why `secretValues` returns each secret's
-raw, percent-encoded and base64 forms, and the host of a secret address.
+scrubbed with `redactor`. A server can send a value back encoded for an address,
+for JSON or as base64, so `redact.ts` compares text and value without their
+encodings. It also finds the host of a secret address.
 
 A credential that was typed in without a variable is no secret value to the code,
 so `buildExport` leaves it out by its place: the Auth fields and the headers in

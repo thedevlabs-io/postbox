@@ -4,7 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { requestFromHistory } from "../src/core/replay";
-import type { HistoryEntry } from "../src/core/types";
+import { buildPair, buildRequest } from "../src/core/request";
+import { emptyAuth, type HistoryEntry, type RequestDef } from "../src/core/types";
 
 function entry(overrides: Partial<HistoryEntry> = {}): HistoryEntry {
   return {
@@ -53,6 +54,32 @@ test("a recorded address gets its placeholders back, encoded or not", () => {
     { key: "off", value: "100%", enabled: true },
   ]);
   assert.equal(requestFromHistory(entry({ url: "{{base}}/users?page=1" })).url, "{{base}}/users");
+});
+
+test("a call that is made again asks for the same as the recorded one", () => {
+  const url = "https://api.example/x?q=two+words&%2550=%2550%25&key=%7B%7Bkey%7D%7D";
+  const again = { ...requestFromHistory(entry({ url })), id: "r1", spaceId: "s1" };
+  const key = { key: "key", value: "a&b", secret: false };
+  const { url: sent } = buildRequest(again, { globals: [key], space: [] });
+  assert.equal(sent, "https://api.example/x?q=two+words&%2550=%2550%25&key=a%26b");
+});
+
+test("basic auth sends the secret again, and typed basic auth stays a header", () => {
+  const scope = { globals: [], space: [{ key: "pw", value: "a:b", secret: true }] };
+  const again = (requestHeaders: [string, string][]): RequestDef => ({
+    ...requestFromHistory(entry({ requestHeaders })),
+    id: "r1",
+    spaceId: "s1",
+  });
+  const auth = { ...emptyAuth(), kind: "basic", username: "ada", password: "x:{{pw}}" } as const;
+  const { live, safe } = buildPair({ ...again([["Accept", "text/plain"]]), auth }, scope);
+  assert.deepEqual(buildPair(again(safe.headers), scope).live.headers, live.headers);
+
+  const typed = again([["Authorization", "Basic YWRhOnB3"]]);
+  assert.equal(typed.auth.kind, "none");
+  assert.deepEqual(typed.headers, [
+    { key: "Authorization", value: "Basic YWRhOnB3", enabled: true },
+  ]);
 });
 
 test("a json body is restored in json mode", () => {

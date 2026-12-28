@@ -1,5 +1,5 @@
 // ABOUTME: Two-way conversion between a URL's query string and the params table.
-// ABOUTME: Deliberately does not percent-encode — {{placeholders}} must survive a round trip intact.
+// ABOUTME: Rows keep what was typed, so {{placeholders}} survive. Only `encodeOnce` writes what is sent.
 
 import type { KeyValue } from "./types";
 
@@ -42,6 +42,32 @@ export function joinUrl(base: string, params: KeyValue[]): string {
     .map((p) => (p.value === "" ? p.key : `${p.key}=${p.value}`))
     .join("&");
   return query === "" ? base : `${base}?${query}`;
+}
+
+function isEncoded(text: string): boolean {
+  try {
+    return decodeURIComponent(text) !== text;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A row can hold text from a pasted address, such as "two%20words". What is encoded there
+ * is sent as it is. Everything else is encoded, above all the values of variables.
+ */
+export function encodeOnce(text: string, resolve: (text: string) => string): string {
+  const encode = (part: string): string =>
+    new URLSearchParams([["", resolve(part)]]).toString().slice("=".length);
+  return text
+    .split(/((?:%[\da-f]{2})+)/i)
+    .map((part) => (isEncoded(part) ? part : encode(part)))
+    .join("");
+}
+
+/** A row that `encodeOnce` turns into this text again: "%20" as such has to be "%2520". */
+export function rowText(text: string): string {
+  return text.replace(/%(?=[\da-f]{2})/gi, "%25");
 }
 
 /**

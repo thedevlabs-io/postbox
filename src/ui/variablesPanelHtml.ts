@@ -1,6 +1,7 @@
 // ABOUTME: Markup, styles and browser-side script for the Variables tab.
 // ABOUTME: Secret values render as password fields with a per-row reveal, never as plain text.
 
+import { applyEdits } from "../core/variableEdits";
 import { csp, embed, nonce } from "./webview";
 import { baseScript } from "./script";
 import { baseStyles } from "./style";
@@ -97,7 +98,7 @@ ${baseScript}
   const vscode = acquireVsCodeApi();
   const state = JSON.parse(document.getElementById('data').textContent);
   let variables = state.variables;
-  // What this page was given, or has saved since. Only the edits after it are saved,
+  // What is saved, as far as this page knows. Only the edits after it are saved,
   // because another window can change the same variables.
   let loaded = structuredClone(variables);
   let dirty = false;
@@ -220,11 +221,44 @@ ${baseScript}
     clean();
   }
 
+  // The tested function itself. Bound to a name here because the minified build renames it.
+  const applyEdits = ${applyEdits.toString()};
+
+  function fields() {
+    return [...el('rows').querySelectorAll('tr.row')].map((tr) => [...tr.querySelectorAll('input')]);
+  }
+
+  // render() builds every field anew, so the cursor goes back to the variable it was in.
+  function replaceRows(rows) {
+    const field = document.hasFocus() ? document.activeElement : null;
+    const index = fields().findIndex((row) => row.includes(field));
+    const column = fields()[index]?.indexOf(field);
+    const before = variables[index];
+    variables = rows;
+    render();
+    const now = rows.includes(before) ? before : rows.find((v) => v.key === before?.key);
+    const next = fields()[rows.indexOf(now)]?.[column];
+    next?.focus();
+    if (next && next.type !== 'checkbox') {
+      next.setSelectionRange(field.selectionStart, field.selectionEnd);
+    }
+  }
+
+  function leaveFor(scopeId) {
+    save();
+    vscode.postMessage({ type: 'switch', scopeId });
+  }
+
   window.addEventListener('message', (e) => {
     const m = e.data;
     if (m.scopeId !== state.scopeId) { return; }
-    if (m.type === 'saved') { loaded = m.variables; }
+    if (m.type === 'leave') { leaveFor(m.to); }
     if (m.type === 'unsaved') { markDirty(); }
+    if (m.type === 'saved') {
+      const rows = applyEdits(loaded, variables, m.variables);
+      loaded = structuredClone(m.variables);
+      if (JSON.stringify(rows) !== JSON.stringify(variables)) { replaceRows(rows); }
+    }
   });
 
   const scope = el('scope');
@@ -235,10 +269,7 @@ ${baseScript}
     if (option.id === state.scopeId) { o.selected = true; }
     scope.appendChild(o);
   }
-  scope.addEventListener('change', () => {
-    save();
-    vscode.postMessage({ type: 'switch', scopeId: scope.value });
-  });
+  scope.addEventListener('change', () => leaveFor(scope.value));
 
   el('add').addEventListener('click', addVariable);
   el('add-first').addEventListener('click', addVariable);
@@ -249,6 +280,7 @@ ${baseScript}
 
   el('save').title = 'Save (' + MOD + '+S)';
   render();
+  vscode.postMessage({ type: 'ready' });
 </script>
 </body>
 </html>`;
