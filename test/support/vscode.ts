@@ -115,6 +115,8 @@ export const window = {
   },
 };
 
+export const env = { clipboard: { writeText: () => Promise.resolve() } };
+
 type Command = (...args: unknown[]) => unknown;
 
 const registered = new Map<string, Command>();
