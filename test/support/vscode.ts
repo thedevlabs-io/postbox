@@ -7,6 +7,10 @@ import type { ExtensionContext } from "vscode";
 
 export class Disposable {
   constructor(readonly dispose: () => unknown) {}
+
+  static from(...all: { dispose(): unknown }[]): Disposable {
+    return new Disposable(() => all.forEach((one) => one.dispose()));
+  }
 }
 
 export class EventEmitter<T> {
@@ -31,6 +35,13 @@ export class Uri {
   static joinPath(base: Uri, ...parts: string[]): Uri {
     return new Uri(join(base.fsPath, ...parts));
   }
+}
+
+export class RelativePattern {
+  constructor(
+    readonly folder: Uri,
+    readonly pattern: string
+  ) {}
 }
 
 export class TreeItem {
@@ -62,12 +73,16 @@ export interface Message {
 
 export class WebviewTab {
   readonly posted: Message[] = [];
+  private readonly sent = new EventEmitter<Message>();
   private readonly received = new EventEmitter<Message>();
   private readonly closed = new EventEmitter<void>();
 
   readonly webview = {
     html: "",
-    postMessage: (message: Message): number => this.posted.push(message),
+    postMessage: (message: Message): void => {
+      this.posted.push(message);
+      this.sent.fire(message);
+    },
     onDidReceiveMessage: this.received.event,
   };
   readonly onDidDispose = this.closed.event;
@@ -79,6 +94,11 @@ export class WebviewTab {
   dispose(): void {
     tabs.splice(tabs.indexOf(this), 1);
     this.closed.fire();
+  }
+
+  /** The next message from the extension to the page in the tab. */
+  next(): Promise<Message> {
+    return new Promise((resolve) => this.sent.event(resolve));
   }
 
   /** A message from the page in the tab to the extension. */
@@ -104,6 +124,8 @@ export const window = {
   showInformationMessage: ask,
   showWarningMessage: ask,
   showErrorMessage: ask,
+  showTextDocument: (uri: Uri) => ask(uri.fsPath),
+  setStatusBarMessage: () => undefined,
   showInputBox: (options: { title: string }) => ask(options.title),
   showQuickPick: (_items: unknown, options: { title: string }) => ask(options.title),
   registerTreeDataProvider: (id: string, provider: TreeProvider) => trees.set(id, provider),
@@ -127,7 +149,25 @@ export const commands = {
     Promise.resolve(registered.get(id)?.(...args)),
 };
 
+interface Watcher {
+  file: string;
+  changed: EventEmitter<void>;
+}
+
+const watchers: Watcher[] = [];
+
+/** What VS Code tells every window when one of them, or another program, writes a file. */
+export function fileChanged(file: string): void {
+  watchers.filter((watcher) => watcher.file === file).forEach((watcher) => watcher.changed.fire());
+}
+
 export const workspace = {
+  createFileSystemWatcher: ({ folder, pattern }: RelativePattern) => {
+    const watcher = { file: join(folder.fsPath, pattern), changed: new EventEmitter<void>() };
+    watchers.push(watcher);
+    const { event } = watcher.changed;
+    return { onDidCreate: event, onDidChange: event, onDidDelete: event, dispose: () => undefined };
+  },
   fs: {
     readFile: (uri: Uri) => files.readFile(uri.fsPath),
     writeFile: (uri: Uri, content: Uint8Array) => files.writeFile(uri.fsPath, content),

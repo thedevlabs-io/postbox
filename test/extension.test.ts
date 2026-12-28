@@ -1,15 +1,27 @@
 // ABOUTME: Tests that run the whole extension against a stand-in for VS Code.
-// ABOUTME: They cover the first run and what happens to the name of an open request.
+// ABOUTME: They cover the first run, and open tabs while something else changes what is saved.
 
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import fs from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionContext } from "vscode";
 import { activate } from "../src/extension";
-import type { Workspace } from "../src/core/types";
-import { answers, commands, install, nextTab, shown, tabs, trees, type WebviewTab } from "./support/vscode";
+import type { RequestDef, Variable, Workspace } from "../src/core/types";
+import { GLOBAL_SCOPE, Store } from "../src/storage/store";
+import {
+  answers,
+  commands,
+  fileChanged,
+  install,
+  nextTab,
+  shown,
+  tabs,
+  trees,
+  type WebviewTab,
+} from "./support/vscode";
 
 let folder: string;
 let context: ExtensionContext;
@@ -17,12 +29,17 @@ let context: ExtensionContext;
 beforeEach(async () => {
   folder = await mkdtemp(join(tmpdir(), "postbox-test-"));
   context = install(folder);
-  answers.length = shown.length = tabs.length = 0;
+  [...tabs].forEach((tab) => tab.dispose());
+  answers.length = shown.length = 0;
 });
 afterEach(() => rm(folder, { recursive: true }));
 
+const workspaceFile = (): string => join(folder, "workspace.json");
 const saved = async (): Promise<Workspace> =>
-  JSON.parse(await readFile(join(folder, "workspace.json"), "utf8")) as Workspace;
+  JSON.parse(await readFile(workspaceFile(), "utf8")) as Workspace;
+
+/** Nothing waits for what a tab saves, but a refresh reads only after it. */
+const settled = () => commands.executeCommand("postbox.refresh");
 
 /** Accept the welcome and name the space. */
 async function firstRun(): Promise<WebviewTab> {
@@ -65,6 +82,7 @@ test("a name from the sidebar survives the next key typed in the open tab", asyn
   const [request] = (await saved()).requests;
   const type = (url: string) => tab.send({ type: "change", request: { ...request, url } });
   type("https://api.example/v1/users");
+  await settled();
   assert.equal(tab.title, "/v1/users");
 
   const spaces = trees.get("postbox.spaces");
@@ -74,9 +92,109 @@ test("a name from the sidebar survives the next key typed in the open tab", asyn
   assert.equal(tab.title, "List users");
 
   type("https://api.example/v1/users/1");
-  // Nothing waits for what the tab saves, but the next command has to.
-  await commands.executeCommand("postbox.newRequest");
+  await settled();
   const [afterwards] = (await saved()).requests;
   assert.equal(afterwards.url, "https://api.example/v1/users/1");
   assert.equal(afterwards.name, "List users");
+});
+
+test("one save takes along every key that was typed until its turn", async (t) => {
+  const tab = await firstRun();
+  const [request] = (await saved()).requests;
+  const saves = t.mock.method(fs, "renameSync");
+  const typed = "https://api.example/users";
+  for (let length = 1; length <= typed.length; length++) {
+    tab.send({ type: "change", request: { ...request, url: typed.slice(0, length) } });
+  }
+  await settled();
+  assert.equal((await saved()).requests[0].url, typed);
+  assert.equal(saves.mock.callCount(), 1);
+});
+
+test("an open tab follows what another window saves, and closes when it deletes the request", async () => {
+  const tab = await firstRun();
+  const [request] = (await saved()).requests;
+  const otherWindow = new Store(context);
+  await otherWindow.load();
+
+  const url = "https://api.example/invoices";
+  await otherWindow.updateRequest(request.id, (now) => ({ ...now, url, name: "/invoices" }));
+  const message = tab.next();
+  fileChanged(workspaceFile());
+  assert.equal(((await message).request as RequestDef).url, url);
+  assert.equal(tab.title, "/invoices");
+  const again = tab.next();
+  tab.send({ type: "ready" });
+  assert.equal(((await again).request as RequestDef).url, url);
+
+  await otherWindow.deleteRequest(request.id);
+  fileChanged(workspaceFile());
+  await settled();
+  assert.deepEqual(tabs, []);
+});
+
+test("a tab that starts again gets what was typed, not what it was opened with", async () => {
+  const tab = await firstRun();
+  const [request] = (await saved()).requests;
+  const url = "https://api.example/typed";
+  tab.send({ type: "change", request: { ...request, url } });
+  // VS Code starts the page again when the tab moves to a window of its own.
+  const message = tab.next();
+  tab.send({ type: "ready" });
+  assert.equal(((await message).request as RequestDef).url, url);
+});
+
+test("a damaged file is named at the start, opens from the message, and nobody is welcomed", async () => {
+  await writeFile(workspaceFile(), "{ half a fi");
+  answers.push("Open the file");
+  await activate(context);
+  await settled();
+  assert.match(shown[0], /couldn't load what you saved.*workspace\.json/);
+  assert.equal(shown[1], workspaceFile());
+  assert.ok(!shown.includes("Welcome to Postbox"));
+});
+
+test("a Variables tab keeps the secret that another window saved since it was opened", async () => {
+  await activate(context);
+  await commands.executeCommand("postbox.editGlobals");
+  const otherWindow = new Store(context);
+  await otherWindow.setVariables(GLOBAL_SCOPE, () => [{ key: "token", value: "s3cret", secret: true }]);
+
+  const variables = [{ key: "base", value: "https://api.example", secret: false }];
+  tabs[0].send({ type: "save", scopeId: GLOBAL_SCOPE, loaded: [], variables });
+  await settled();
+
+  await otherWindow.load();
+  assert.deepEqual(await otherWindow.withSecrets(GLOBAL_SCOPE), [
+    { key: "base", value: "https://api.example", secret: false },
+    { key: "token", value: "s3cret", secret: true },
+  ]);
+  assert.ok(!(await readFile(workspaceFile(), "utf8")).includes("s3cret"));
+});
+
+test("a variable that is removed in the tab after a save is gone", async () => {
+  await activate(context);
+  await commands.executeCommand("postbox.editGlobals");
+  const save = async (loaded: unknown, variables: Variable[]) => {
+    const answer = tabs[0].next();
+    tabs[0].send({ type: "save", scopeId: GLOBAL_SCOPE, loaded, variables });
+    return answer;
+  };
+  const typed = [{ key: " base ", value: "https://api.example", secret: false }];
+  const answer = await save([], typed);
+  assert.deepEqual(answer, { type: "saved", scopeId: GLOBAL_SCOPE, variables: typed });
+  assert.equal((await saved()).globals[0].key, "base");
+
+  await save(answer.variables, []);
+  assert.deepEqual((await saved()).globals, []);
+});
+
+test("a Variables tab that can't save says so, and its edits stay unsaved", async () => {
+  await activate(context);
+  await commands.executeCommand("postbox.editGlobals");
+  await writeFile(workspaceFile(), "{ half a fi");
+  const answer = tabs[0].next();
+  tabs[0].send({ type: "save", scopeId: GLOBAL_SCOPE, loaded: [], variables: [] });
+  assert.deepEqual(await answer, { type: "unsaved", scopeId: GLOBAL_SCOPE });
+  assert.ok(shown.some((text) => text.includes("couldn't save the variables")));
 });

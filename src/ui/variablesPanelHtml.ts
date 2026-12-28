@@ -97,6 +97,9 @@ ${baseScript}
   const vscode = acquireVsCodeApi();
   const state = JSON.parse(document.getElementById('data').textContent);
   let variables = state.variables;
+  // What this page was given, or has saved since. Only the edits after it are saved,
+  // because another window can change the same variables.
+  let loaded = structuredClone(variables);
   let dirty = false;
 
   const EYE = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -213,9 +216,16 @@ ${baseScript}
 
   function save() {
     if (!dirty) { return; }
-    vscode.postMessage({ type: 'save', variables, scopeId: state.scopeId });
+    vscode.postMessage({ type: 'save', loaded, variables, scopeId: state.scopeId });
     clean();
   }
+
+  window.addEventListener('message', (e) => {
+    const m = e.data;
+    if (m.scopeId !== state.scopeId) { return; }
+    if (m.type === 'saved') { loaded = m.variables; }
+    if (m.type === 'unsaved') { markDirty(); }
+  });
 
   const scope = el('scope');
   for (const option of state.scopes) {

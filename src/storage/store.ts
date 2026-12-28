@@ -1,6 +1,7 @@
 // ABOUTME: Persistence for spaces, requests and history, plus secret variable values.
 // ABOUTME: Everything lives in the extension's global storage; secret values go to SecretStorage only.
 
+import { isDeepStrictEqual } from "node:util";
 import * as vscode from "vscode";
 import {
   emptyAuth,
@@ -13,9 +14,8 @@ import {
   type Workspace,
 } from "../core/types";
 import type { Scope } from "../core/vars";
+import { SharedFile } from "./sharedFile";
 
-const WORKSPACE_FILE = "workspace.json";
-const HISTORY_FILE = "history.json";
 const SECRET_PREFIX = "postbox.secret.";
 export const GLOBAL_SCOPE = "global";
 
@@ -24,60 +24,45 @@ function secretKey(scopeId: string, key: string): string {
 }
 
 export class Store {
-  private data: Workspace = emptyWorkspace();
-  private history: HistoryEntry[] = [];
+  private readonly workspace: SharedFile<Workspace>;
+  private readonly history: SharedFile<HistoryEntry[]>;
   private counter = 0;
 
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChange = this.changed.event;
 
-  constructor(private readonly context: vscode.ExtensionContext) {}
+  private readonly requestsChangedElsewhere = new vscode.EventEmitter<string[]>();
+  /** The ids of the requests that another window changed or deleted. */
+  readonly onDidChangeElsewhere = this.requestsChangedElsewhere.event;
 
-  private uri(file: string): vscode.Uri {
-    return vscode.Uri.joinPath(this.context.globalStorageUri, file);
+  constructor(private readonly context: vscode.ExtensionContext) {
+    const folder = context.globalStorageUri;
+    this.workspace = new SharedFile(folder, "workspace.json", (saved) => ({
+      ...emptyWorkspace(),
+      ...(saved as Partial<Workspace> | undefined),
+    }));
+    this.history = new SharedFile(folder, "history.json", (saved) => (saved ?? []) as HistoryEntry[]);
+    this.workspace.onDidChange(() => this.changed.fire());
+    this.history.onDidChange(() => this.changed.fire());
+    this.workspace.onDidChangeElsewhere((before) => {
+      const outdated = before.requests.filter((r) => !isDeepStrictEqual(r, this.request(r.id)));
+      this.requestsChangedElsewhere.fire(outdated.map((r) => r.id));
+    });
   }
 
-  private async readJson<T>(file: string, fallback: T): Promise<T> {
+  /** A damaged history must not hide the saved requests, nor the other way round. */
+  async load(): Promise<void> {
+    // The folder has to exist before VS Code can watch it.
+    await vscode.workspace.fs.createDirectory(this.context.globalStorageUri);
     try {
-      const bytes = await vscode.workspace.fs.readFile(this.uri(file));
-      return JSON.parse(new TextDecoder().decode(bytes)) as T;
-    } catch {
-      return fallback;
+      await this.workspace.read();
+    } finally {
+      await this.history.read();
     }
   }
 
-  /**
-   * All writes go through one chain. Requests save on every keystroke, so two
-   * unserialised whole-file writes could otherwise land out of order and
-   * persist the older state.
-   */
-  private queue: Promise<unknown> = Promise.resolve();
-
-  private writeJson(file: string, value: unknown): Promise<void> {
-    const work = async (): Promise<void> => {
-      await vscode.workspace.fs.createDirectory(this.context.globalStorageUri);
-      await vscode.workspace.fs.writeFile(
-        this.uri(file),
-        new TextEncoder().encode(JSON.stringify(value, null, 2))
-      );
-    };
-    const next = this.queue.then(work, work);
-    this.queue = next.catch(() => undefined);
-    return next;
-  }
-
-  async load(): Promise<void> {
-    this.data = await this.readJson<Workspace>(WORKSPACE_FILE, emptyWorkspace());
-    this.data.spaces ??= [];
-    this.data.requests ??= [];
-    this.data.globals ??= [];
-    this.history = await this.readJson<HistoryEntry[]>(HISTORY_FILE, []);
-    this.changed.fire();
-  }
-
-  private async persist(): Promise<void> {
-    await this.writeJson(WORKSPACE_FILE, this.data);
-    this.changed.fire();
+  follow(onFailure: (err: unknown) => void): vscode.Disposable {
+    return vscode.Disposable.from(this.workspace.follow(onFailure), this.history.follow(onFailure));
   }
 
   /** Ids only need to be unique within this install, not globally. */
@@ -87,36 +72,29 @@ export class Store {
   }
 
   get spaces(): Space[] {
-    return this.data.spaces;
-  }
-
-  get globals(): Variable[] {
-    return this.data.globals;
+    return this.workspace.value.spaces;
   }
 
   requestsIn(spaceId: string): RequestDef[] {
-    return this.data.requests.filter((r) => r.spaceId === spaceId);
+    return this.workspace.value.requests.filter((r) => r.spaceId === spaceId);
   }
 
   request(id: string): RequestDef | undefined {
-    return this.data.requests.find((r) => r.id === id);
+    return this.workspace.value.requests.find((r) => r.id === id);
   }
 
   space(id: string): Space | undefined {
-    return this.data.spaces.find((s) => s.id === id);
+    return this.spaces.find((s) => s.id === id);
   }
 
   async addSpace(name: string): Promise<Space> {
     const space: Space = { id: this.nextId("space"), name, variables: [] };
-    this.data.spaces.push(space);
-    await this.persist();
+    await this.workspace.change((saved) => ({ ...saved, spaces: [...saved.spaces, space] }));
     return space;
   }
 
-  async addRequest(spaceId: string, name: string): Promise<RequestDef> {
-    const request: RequestDef = {
-      id: this.nextId("req"),
-      spaceId,
+  addRequest(spaceId: string, name: string): Promise<RequestDef> {
+    return this.addRequestFrom(spaceId, {
       name,
       method: "GET",
       url: "",
@@ -124,61 +102,97 @@ export class Store {
       headers: [],
       body: emptyBody(),
       auth: emptyAuth(),
-    };
-    this.data.requests.push(request);
-    await this.persist();
-    return request;
+    });
   }
 
-  /** Add a request from a template — used by the first-run seed and by history replay. */
+  /** Add a request from a template. History replay uses it. */
   async addRequestFrom(
     spaceId: string,
     template: Omit<RequestDef, "id" | "spaceId">
   ): Promise<RequestDef> {
     const request: RequestDef = { ...template, id: this.nextId("req"), spaceId };
-    this.data.requests.push(request);
-    await this.persist();
+    await this.workspace.change((saved) => ({ ...saved, requests: [...saved.requests, request] }));
     return request;
   }
 
-  async updateRequest(request: RequestDef): Promise<void> {
-    const index = this.data.requests.findIndex((r) => r.id === request.id);
-    if (index >= 0) {
-      this.data.requests[index] = request;
-      await this.persist();
-    }
+  /**
+   * `edit` gets the request as it is saved now. If another window saved it in the
+   * meantime, that version stays, and an open tab gets it through `onDidChangeElsewhere`.
+   */
+  updateRequest(id: string, edit: (saved: RequestDef) => RequestDef): Promise<void> {
+    return this.workspace.change((saved, before) => {
+      const current = saved.requests.find((r) => r.id === id);
+      const known = before.requests.find((r) => r.id === id);
+      if (!current || !isDeepStrictEqual(current, known)) {
+        return saved;
+      }
+      const edited = edit(current);
+      if (isDeepStrictEqual(edited, current)) {
+        return saved;
+      }
+      return { ...saved, requests: saved.requests.map((r) => (r === current ? edited : r)) };
+    });
   }
 
-  async rename(id: string, name: string): Promise<void> {
-    const space = this.space(id);
-    if (space) {
-      space.name = name;
-    }
-    const request = this.request(id);
-    if (request) {
-      request.name = name;
-    }
-    await this.persist();
+  rename(id: string, name: string): Promise<void> {
+    const renamed = <T extends Space | RequestDef>(items: T[]): T[] =>
+      items.map((item) => (item.id === id ? { ...item, name } : item));
+    return this.workspace.change((saved) => ({
+      ...saved,
+      spaces: renamed(saved.spaces),
+      requests: renamed(saved.requests),
+    }));
   }
 
-  async deleteSpace(id: string): Promise<void> {
-    this.data.spaces = this.data.spaces.filter((s) => s.id !== id);
-    this.data.requests = this.data.requests.filter((r) => r.spaceId !== id);
-    await this.persist();
+  deleteSpace(id: string): Promise<void> {
+    return this.workspace.change((saved) => ({
+      ...saved,
+      spaces: saved.spaces.filter((s) => s.id !== id),
+      requests: saved.requests.filter((r) => r.spaceId !== id),
+    }));
   }
 
-  async deleteRequest(id: string): Promise<void> {
-    this.data.requests = this.data.requests.filter((r) => r.id !== id);
-    await this.persist();
+  deleteRequest(id: string): Promise<void> {
+    return this.workspace.change((saved) => ({
+      ...saved,
+      requests: saved.requests.filter((r) => r.id !== id),
+    }));
+  }
+
+  private variablesIn(scopeId: string): Variable[] {
+    return scopeId === GLOBAL_SCOPE
+      ? this.workspace.value.globals
+      : (this.space(scopeId)?.variables ?? []);
+  }
+
+  /** Names only, for the tabs. A value must never reach a webview that does not edit it. */
+  variableNames(spaceId: string): string[] {
+    return [...this.variablesIn(spaceId), ...this.variablesIn(GLOBAL_SCOPE)].map((v) => v.key);
+  }
+
+  /** Save variables for a space (or the globals). `edit` gets the ones that are saved now. */
+  setVariables(scopeId: string, edit: (saved: Variable[]) => Variable[]): Promise<void> {
+    return this.workspace.change(async (saved) => {
+      if (scopeId !== GLOBAL_SCOPE && !this.space(scopeId)) {
+        throw new Error("The space no longer exists.");
+      }
+      const variables = await this.storeSecrets(scopeId, edit(await this.withSecrets(scopeId)));
+      if (scopeId === GLOBAL_SCOPE) {
+        return { ...saved, globals: variables };
+      }
+      return {
+        ...saved,
+        spaces: saved.spaces.map((s) => (s.id === scopeId ? { ...s, variables } : s)),
+      };
+    });
   }
 
   /**
-   * Save variables for a space (or the globals). Secret values are written to
-   * SecretStorage and blanked in the JSON, so the file on disk never holds one.
+   * Secret values are written to SecretStorage and blanked in what is returned, so
+   * the file on disk never holds one.
    */
-  async setVariables(scopeId: string, variables: Variable[]): Promise<void> {
-    const previous = scopeId === GLOBAL_SCOPE ? this.data.globals : (this.space(scopeId)?.variables ?? []);
-    for (const old of previous) {
+  private async storeSecrets(scopeId: string, variables: Variable[]): Promise<Variable[]> {
+    for (const old of this.variablesIn(scopeId)) {
       if (old.secret && !variables.some((v) => v.key === old.key && v.secret)) {
         await this.context.secrets.delete(secretKey(scopeId, old.key));
       }
@@ -199,23 +213,13 @@ export class Store {
         stored.push({ ...variable });
       }
     }
-    if (scopeId === GLOBAL_SCOPE) {
-      this.data.globals = stored;
-    } else {
-      const space = this.space(scopeId);
-      if (space) {
-        space.variables = stored;
-      }
-    }
-    await this.persist();
+    return stored;
   }
 
   /** Variables with secret values filled back in, for editing or for sending. */
   async withSecrets(scopeId: string): Promise<Variable[]> {
-    const variables =
-      scopeId === GLOBAL_SCOPE ? this.data.globals : (this.space(scopeId)?.variables ?? []);
     const filled: Variable[] = [];
-    for (const variable of variables) {
+    for (const variable of this.variablesIn(scopeId)) {
       filled.push(
         variable.secret
           ? { ...variable, value: (await this.context.secrets.get(secretKey(scopeId, variable.key))) ?? "" }
@@ -233,20 +237,16 @@ export class Store {
   }
 
   get historyEntries(): HistoryEntry[] {
-    return this.history;
+    return this.history.value;
   }
 
-  async addHistory(entry: HistoryEntry): Promise<void> {
+  addHistory(entry: HistoryEntry): Promise<void> {
     const max = vscode.workspace.getConfiguration().get<number>("postbox.history.maxEntries", 100);
-    this.history = [entry, ...this.history].slice(0, Math.max(1, max));
-    await this.writeJson(HISTORY_FILE, this.history);
-    this.changed.fire();
+    return this.history.change((saved) => [entry, ...saved].slice(0, Math.max(1, max)));
   }
 
-  async clearHistory(): Promise<void> {
-    this.history = [];
-    await this.writeJson(HISTORY_FILE, this.history);
-    this.changed.fire();
+  clearHistory(): Promise<void> {
+    return this.history.replace([]);
   }
 
   newHistoryId(): string {
@@ -261,27 +261,27 @@ export class Store {
     const created: string[] = [];
     for (const incoming of spaces) {
       const space = await this.addSpace(incoming.name);
-      await this.setVariables(space.id, incoming.variables);
-      for (const request of incoming.requests) {
-        this.data.requests.push({ ...request, id: this.nextId("req"), spaceId: space.id });
-      }
+      await this.setVariables(space.id, () => incoming.variables);
+      const requests = incoming.requests.map(
+        (request): RequestDef => ({ ...request, id: this.nextId("req"), spaceId: space.id })
+      );
+      await this.workspace.change((saved) => ({
+        ...saved,
+        requests: [...saved.requests, ...requests],
+      }));
       created.push(space.id);
     }
     if (globals.length) {
-      const merged = [...(await this.withSecrets(GLOBAL_SCOPE))];
-      for (const incoming of globals) {
-        if (!merged.some((v) => v.key === incoming.key)) {
-          merged.push(incoming);
-        }
-      }
-      await this.setVariables(GLOBAL_SCOPE, merged);
+      await this.setVariables(GLOBAL_SCOPE, (saved) => [
+        ...saved,
+        ...globals.filter((incoming) => !saved.some((v) => v.key === incoming.key)),
+      ]);
     }
-    await this.persist();
     return created;
   }
 
   /** A copy, so callers can't mutate the store's state by accident. */
   get snapshot(): Workspace {
-    return JSON.parse(JSON.stringify(this.data)) as Workspace;
+    return JSON.parse(JSON.stringify(this.workspace.value)) as Workspace;
   }
 }

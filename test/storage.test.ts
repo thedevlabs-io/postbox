@@ -1,0 +1,164 @@
+// ABOUTME: Tests that nothing saved gets lost: two windows on the same files, and damaged files.
+// ABOUTME: Run with `npm test`. A store stands for a window.
+
+import { afterEach, beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ExtensionContext } from "vscode";
+import { saveRequest } from "../src/commands/spaces";
+import { applyEdits } from "../src/core/variableEdits";
+import type { HistoryEntry, RequestDef, Variable, Workspace } from "../src/core/types";
+import { Store } from "../src/storage/store";
+import { install } from "./support/vscode";
+
+let folder: string;
+let context: ExtensionContext;
+let first: Store;
+let second: Store;
+
+beforeEach(async () => {
+  folder = await mkdtemp(join(tmpdir(), "postbox-test-"));
+  context = install(folder);
+  first = new Store(context);
+  second = new Store(context);
+  await Promise.all([first.load(), second.load()]);
+});
+afterEach(() => rm(folder, { recursive: true }));
+
+const file = (name: string): string => join(folder, name);
+const saved = async (): Promise<Workspace> =>
+  JSON.parse(await readFile(file("workspace.json"), "utf8")) as Workspace;
+
+const plain = (key: string, value: string): Variable => ({ key, value, secret: false });
+
+const call = (id: string): HistoryEntry => ({
+  id,
+  at: 0,
+  spaceName: "",
+  name: id,
+  method: "GET",
+  url: "https://api.example/",
+  requestHeaders: [],
+  requestBody: "",
+});
+
+test("what one window saved survives when another window saves", async () => {
+  const billing = await first.addSpace("Billing");
+  await second.addSpace("Internal");
+  await first.addRequest(billing.id, "Create invoice");
+  await second.addHistory(call("from the second"));
+  await first.addHistory(call("from the first"));
+
+  const { spaces, requests } = await saved();
+  assert.deepEqual(spaces.map((space) => space.name), ["Billing", "Internal"]);
+  assert.deepEqual(requests.map((request) => request.name), ["Create invoice"]);
+  assert.deepEqual(first.historyEntries.map((e) => e.id), ["from the first", "from the second"]);
+});
+
+test("two windows that save at the same moment both keep their change", async () => {
+  await Promise.all([first.addSpace("Billing"), second.addSpace("Internal")]);
+  const names = (await saved()).spaces.map((space) => space.name);
+  assert.deepEqual(names.sort(), ["Billing", "Internal"]);
+});
+
+test("a tab with an old version does not save over what another window saved", async () => {
+  const space = await first.addSpace("Billing");
+  const request = await first.addRequest(space.id, "Create invoice");
+  await second.load();
+  const reloaded: string[] = [];
+  second.onDidChangeElsewhere((ids) => reloaded.push(...ids));
+
+  const type = (window: Store, change: Partial<RequestDef>) =>
+    window.updateRequest(request.id, () => ({ ...request, ...change }));
+  await type(first, { url: "https://api.example/invoices" });
+  await type(second, { method: "POST" });
+
+  assert.equal((await saved()).requests[0].url, "https://api.example/invoices");
+  assert.deepEqual(reloaded, [request.id]);
+
+  await type(second, { url: "https://api.example/invoices/1" });
+  assert.equal((await saved()).requests[0].url, "https://api.example/invoices/1");
+});
+
+test("a key typed while a new name is being saved does not undo the name", async () => {
+  const space = await first.addSpace("Billing");
+  const request = await first.addRequest(space.id, "Untitled");
+  const renaming = first.rename(request.id, "List users");
+  await saveRequest(first, request.id, () => ({ ...request, url: "https://api.example/users" }));
+  await renaming;
+  const [{ name, url }] = (await saved()).requests;
+  assert.deepEqual([name, url], ["List users", "https://api.example/users"]);
+});
+
+test("only the edits of a Variables tab are applied", () => {
+  const loaded = [plain("a", "1"), plain("b", "2"), plain("c", "3")];
+  const edited = [plain("a", "1"), plain("b", "edited"), plain("d", "added here")];
+  const now = [plain("a", "changed elsewhere"), plain("b", "2"), plain("c", "3"), plain("e", "added elsewhere")];
+  assert.deepEqual(applyEdits(loaded, edited, now), [
+    plain("a", "changed elsewhere"),
+    plain("b", "edited"),
+    plain("d", "added here"),
+    plain("e", "added elsewhere"),
+  ]);
+});
+
+test("a damaged file is reported and left as it is", async () => {
+  await first.addSpace("Billing");
+  const whole = await readFile(file("workspace.json"), "utf8");
+  const damaged = whole.slice(0, -20);
+  await writeFile(file("workspace.json"), damaged);
+
+  const later = new Store(context);
+  await assert.rejects(later.load(), /can't be read.*workspace\.json/);
+  await assert.rejects(later.addSpace("Written over it"), /can't be read/);
+  assert.equal(await readFile(file("workspace.json"), "utf8"), damaged);
+
+  await writeFile(file("workspace.json"), whole);
+  await later.load();
+  assert.deepEqual(later.spaces.map((space) => space.name), ["Billing"]);
+});
+
+test("a file that can't be opened does not count as empty", async (t) => {
+  await first.addSpace("Billing");
+  const denied = t.mock.method(fs, "readFileSync", () => {
+    throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+  });
+  await assert.rejects(second.addSpace("Written over it"), /EACCES/);
+  denied.mock.restore();
+  assert.deepEqual((await saved()).spaces.map((space) => space.name), ["Billing"]);
+});
+
+test("a damaged history leaves the requests usable, and can be cleared", async () => {
+  await first.addSpace("Billing");
+  await writeFile(file("history.json"), "[{");
+
+  const later = new Store(context);
+  await assert.rejects(later.load(), /history\.json/);
+  assert.equal(later.spaces.length, 1);
+  await assert.rejects(later.addHistory(call("lost")), /history\.json/);
+  await later.clearHistory();
+  await later.addHistory(call("kept"));
+  assert.deepEqual(later.historyEntries.map((e) => e.id), ["kept"]);
+});
+
+test("a save that breaks off leaves the last saved file whole", async (t) => {
+  await first.addSpace("Billing");
+  t.mock.method(fs, "renameSync", () => {
+    throw new Error("the power went out");
+  });
+  await assert.rejects(first.addSpace("Never saved"), /power/);
+  assert.deepEqual((await saved()).spaces.map((space) => space.name), ["Billing"]);
+});
+
+test("a file that another program holds for a moment is saved all the same", async (t) => {
+  const locked = Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" });
+  const refuse = () => {
+    throw locked;
+  };
+  t.mock.method(fs, "renameSync", refuse, { times: 2 });
+  await first.addSpace("Billing");
+  assert.equal((await saved()).spaces.length, 1);
+});

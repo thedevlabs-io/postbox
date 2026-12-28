@@ -7,7 +7,10 @@ import { METHODS } from "../core/types";
 import { requestPanelHtml } from "./requestPanelHtml";
 
 export interface PanelCallbacks {
-  onChange(request: RequestDef): void;
+  /** The page has started. It starts again when the tab moves to a window of its own. */
+  onReady(): void;
+  /** The page changed the request. It is in `held`. */
+  onChange(): void;
   onSend(request: RequestDef): void;
   /** The target is chosen after the click, in a quick pick. */
   onCodegen(request: RequestDef): void;
@@ -20,15 +23,14 @@ export class RequestPanel {
 
   private constructor(
     private readonly panel: vscode.WebviewPanel,
-    readonly spaceId: string
+    /** What the page holds: the request that it was given, or the one that it sent last. */
+    public held: RequestDef
   ) {}
 
-  /** `variables` is names only — a value must never reach a webview. */
-  static show(request: RequestDef, callbacks: PanelCallbacks, variables: string[]): RequestPanel {
+  static show(request: RequestDef, callbacks: PanelCallbacks): RequestPanel {
     const existing = RequestPanel.open.get(request.id);
     if (existing) {
       existing.panel.reveal(existing.panel.viewColumn);
-      existing.load(request, variables);
       return existing;
     }
 
@@ -38,7 +40,7 @@ export class RequestPanel {
       vscode.ViewColumn.Active,
       { enableScripts: true, retainContextWhenHidden: true }
     );
-    const wrapper = new RequestPanel(panel, request.spaceId);
+    const wrapper = new RequestPanel(panel, request);
     RequestPanel.open.set(request.id, wrapper);
     panel.onDidDispose(() => RequestPanel.open.delete(request.id));
 
@@ -55,10 +57,12 @@ export class RequestPanel {
       };
       const incoming = msg.request as RequestDef | undefined;
       if (msg.type === "ready") {
-        wrapper.load(request, variables);
+        callbacks.onReady();
       } else if (msg.type === "change" && incoming) {
-        callbacks.onChange(incoming);
+        wrapper.held = incoming;
+        callbacks.onChange();
       } else if (msg.type === "send" && incoming) {
+        wrapper.held = incoming;
         callbacks.onSend(incoming);
       } else if (msg.type === "codegen" && incoming) {
         callbacks.onCodegen(incoming);
@@ -79,15 +83,16 @@ export class RequestPanel {
     this.panel.title = name;
   }
 
+  /** `variables` is names only — a value must never reach a webview. */
   load(request: RequestDef, variables: string[]): void {
-    this.panel.title = request.name;
+    this.held = request;
     void this.panel.webview.postMessage({ type: "load", request, methods: METHODS, variables });
   }
 
   /** Push a fresh variable list after the user edits them, so the chips restate. */
   static updateVariables(spaceId: string, variables: string[]): void {
     for (const panel of RequestPanel.open.values()) {
-      if (panel.spaceId === spaceId) {
+      if (panel.held.spaceId === spaceId) {
         void panel.panel.webview.postMessage({ type: "variables", variables });
       }
     }

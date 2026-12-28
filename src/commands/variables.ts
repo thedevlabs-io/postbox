@@ -2,10 +2,17 @@
 // ABOUTME: Editing happens in a real tab rather than a quick pick, so a whole scope is visible at once.
 
 import * as vscode from "vscode";
+import type { Variable } from "../core/types";
+import { applyEdits } from "../core/variableEdits";
 import type { Store } from "../storage/store";
 import { GLOBAL_SCOPE } from "../storage/store";
 import { VariablesPanel, type VariablesHost } from "../ui/variablesPanel";
 import { RequestPanel } from "../ui/requestPanel";
+
+/** The rows of the tab as they are saved: named, and without spaces around the name. */
+function named(rows: Variable[]): Variable[] {
+  return rows.filter((v) => v.key.trim() !== "").map((v) => ({ ...v, key: v.key.trim() }));
+}
 
 export function variablesHost(store: Store): VariablesHost {
   return {
@@ -14,12 +21,11 @@ export function variablesHost(store: Store): VariablesHost {
       ...store.spaces.map((space) => ({ id: space.id, name: space.name })),
     ],
     load: (scopeId) => store.withSecrets(scopeId),
-    save: async (scopeId, variables) => {
-      await store.setVariables(
-        scopeId,
-        variables.filter((v) => v.key.trim() !== "").map((v) => ({ ...v, key: v.key.trim() }))
+    save: async (scopeId, loaded, edited) => {
+      await store.setVariables(scopeId, (saved) =>
+        applyEdits(named(loaded), named(edited), saved)
       );
-      await refreshPanels(store, scopeId);
+      refreshPanels(store, scopeId);
     },
   };
 }
@@ -28,11 +34,10 @@ export function variablesHost(store: Store): VariablesHost {
  * Restate which variables resolve in every open request tab. Editing globals
  * affects every space, so those all refresh.
  */
-async function refreshPanels(store: Store, scopeId: string): Promise<void> {
+export function refreshPanels(store: Store, scopeId: string): void {
   const affected = scopeId === GLOBAL_SCOPE ? store.spaces.map((s) => s.id) : [scopeId];
   for (const spaceId of affected) {
-    const scope = await store.scopeFor(spaceId);
-    RequestPanel.updateVariables(spaceId, [...scope.space, ...scope.globals].map((v) => v.key));
+    RequestPanel.updateVariables(spaceId, store.variableNames(spaceId));
   }
 }
 

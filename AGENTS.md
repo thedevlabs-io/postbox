@@ -25,7 +25,9 @@ src/
     portability.ts  export/import, defensively parsed
     replay.ts       rebuilds a request from a recorded call
     naming.ts       names a request after its URL until someone names it
+    variableEdits.ts merges the edits of a Variables tab into what is saved by now
   storage/
+    sharedFile.ts   one JSON file that every window reads and writes; replaced in one step
     store.ts        workspace.json + history.json in globalStorage; secrets in SecretStorage
   ui/
     webview.ts            shared nonce/CSP/JSON embedding
@@ -39,7 +41,8 @@ src/
     variablesPanelHtml.ts its markup/styles/script
     historyView.ts        read-only view of one recorded call
     historyViewHtml.ts    its markup/styles/script
-  commands/     one file per group: spaces, variables, copy, portability, history, welcome
+    failure.ts            error messages; a damaged file opens from its message
+  commands/     one file per group: spaces, requestTabs, variables, copy, portability, history, welcome
   pipeline/
     run.ts        build -> send -> record redacted history -> hand response to the panel
   extension.ts    activation only: wires store, trees and commands together

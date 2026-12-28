@@ -7,6 +7,7 @@ import { send } from "../core/send";
 import { redactSecrets, secretValues } from "../core/vars";
 import type { HistoryEntry, RequestDef } from "../core/types";
 import type { Store } from "../storage/store";
+import { reasonOf, showFailure } from "../ui/failure";
 import { RequestPanel } from "../ui/requestPanel";
 
 export async function runRequest(store: Store, request: RequestDef): Promise<void> {
@@ -24,7 +25,7 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
   try {
     scope = await store.scopeFor(request.spaceId);
   } catch (err) {
-    report(`Couldn't read variables from the keychain: ${err instanceof Error ? err.message : String(err)}`);
+    report(`Couldn't read variables from the keychain: ${reasonOf(err)}`);
     return;
   }
 
@@ -47,7 +48,8 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
     at: Date.now(),
     requestId: request.id,
     spaceName: space?.name ?? "",
-    name: request.name,
+    // The name in a tab can be old.
+    name: store.request(request.id)?.name ?? request.name,
     method: request.method,
     url: safe.url,
     requestHeaders: safe.headers,
@@ -77,5 +79,7 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
     report(message);
     entry.error = message;
   }
-  await store.addHistory(entry);
+  await store
+    .addHistory(entry)
+    .catch((err: unknown) => showFailure("couldn't add this call to the history.", err));
 }

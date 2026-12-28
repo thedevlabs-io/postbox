@@ -3,13 +3,15 @@
 
 import * as vscode from "vscode";
 import type { Variable } from "../core/types";
+import { showFailure } from "./failure";
 import { variablesPanelHtml } from "./variablesPanelHtml";
 
 export interface VariablesHost {
   /** Global first, then every space, for the switcher. */
   scopes(): { id: string; name: string }[];
   load(scopeId: string): Promise<Variable[]>;
-  save(scopeId: string, variables: Variable[]): Promise<void>;
+  /** `loaded` is what the tab was given, so that only the edits are saved. */
+  save(scopeId: string, loaded: Variable[], edited: Variable[]): Promise<void>;
 }
 
 export class VariablesPanel {
@@ -29,11 +31,19 @@ export class VariablesPanel {
         if (raw === null || typeof raw !== "object") {
           return;
         }
-        const msg = raw as { type?: unknown; scopeId?: unknown; variables?: unknown };
-        if (msg.type === "save" && Array.isArray(msg.variables)) {
-          void host
-            .save(String(msg.scopeId), msg.variables as Variable[])
-            .then(() => vscode.window.setStatusBarMessage("Postbox: variables saved", 2000));
+        const msg = raw as { type?: unknown; scopeId?: unknown; loaded?: unknown; variables?: unknown };
+        if (msg.type === "save" && Array.isArray(msg.loaded) && Array.isArray(msg.variables)) {
+          const { scopeId, variables } = msg;
+          host.save(String(scopeId), msg.loaded as Variable[], variables as Variable[]).then(
+            () => {
+              void panel.webview.postMessage({ type: "saved", scopeId, variables });
+              vscode.window.setStatusBarMessage("Postbox: variables saved", 2000);
+            },
+            (err: unknown) => {
+              void panel.webview.postMessage({ type: "unsaved", scopeId });
+              void showFailure("couldn't save the variables.", err);
+            }
+          );
         } else if (msg.type === "switch") {
           void VariablesPanel.show(host, String(msg.scopeId));
         }
