@@ -179,6 +179,9 @@ export function fileChanged(file: string): void {
   watchers.filter((watcher) => watcher.file === file).forEach((watcher) => watcher.changed.fire());
 }
 
+/** What a person has set. Everything else has its default. */
+export const settings = new Map<string, unknown>();
+
 export const workspace = {
   createFileSystemWatcher: ({ folder, pattern }: RelativePattern) => {
     const watcher = { file: join(folder.fsPath, pattern), changed: new EventEmitter<void>() };
@@ -191,7 +194,9 @@ export const workspace = {
     writeFile: (uri: Uri, content: Uint8Array) => files.writeFile(uri.fsPath, content),
     createDirectory: (uri: Uri) => files.mkdir(uri.fsPath, { recursive: true }),
   },
-  getConfiguration: () => ({ get: <T>(_key: string, fallback: T): T => fallback }),
+  getConfiguration: () => ({
+    get: <T>(key: string, fallback: T): T => (settings.has(key) ? (settings.get(key) as T) : fallback),
+  }),
 };
 
 /** One install of the extension. Windows that share the folder share the saved requests. */

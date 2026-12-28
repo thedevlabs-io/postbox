@@ -58,6 +58,9 @@ test("a typed credential never reaches the export, not even one of another auth 
   assert.equal(JSON.stringify(file).includes("typed-"), false);
   assert.deepEqual(requestsWithTypedCredentials(typed), ["List users"]);
   assert.deepEqual(requestsWithTypedCredentials(workspace()), []);
+
+  typed.requests[0].auth = emptyAuth();
+  assert.deepEqual(requestsWithTypedCredentials(typed), ["List users"]);
 });
 
 test("a variable does not hide what is typed beside it", () => {

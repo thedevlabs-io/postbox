@@ -62,6 +62,7 @@ test("an old window takes nothing away, also when no other window is open", asyn
   const old = await openOld();
   const store = await open();
   await store.addRequest("billing", "refunds");
+  await store.addSpace("Internal");
   await store.rename("billing", "Invoicing");
   const variables = [plain("base", "typed here"), plain("token", "typed here")];
   await store.setVariables("billing", () => variables);
@@ -77,12 +78,12 @@ test("an old window takes nothing away, also when no other window is open", asyn
 
   await old.save(({ spaces }) => spaces[0].variables.push(plain("page", "1")));
   await open();
-  const [space] = (await saved()).spaces;
-  assert.equal(space.name, "Invoicing");
+  const [space, internal] = (await saved()).spaces;
+  assert.deepEqual([space.name, internal.name], ["Invoicing", "Internal"]);
   assert.deepEqual(space.variables, [...variables, plain("page", "1")]);
 
   await old.save(({ spaces }) => (spaces[0].name = "Renamed there"));
-  assert.deepEqual((await open()).spaces.map(({ name }) => name), ["Renamed there"]);
+  assert.deepEqual((await open()).spaces.map(({ name }) => name), ["Renamed there", "Internal"]);
 });
 
 test("nothing is written back while someone types in the old window", async (t) => {
@@ -145,11 +146,18 @@ test("a request that both windows change is kept twice", async () => {
   const old = await openOld();
   const store = await open();
   await type(store, "users", "/here");
+  await type(store, "invoices", "/the same");
+  await typeInOld(old, "invoices", "/the same");
   await typeInOld(old, "users", "/there");
   await store.load();
   await typeInOld(old, "users", "/there/1");
   await store.load();
-  const twice = ["users /here", "orders /", "invoices /", "users (old window) /there/1"];
+  const twice = [
+    "users /here",
+    "orders /",
+    "invoices /the same",
+    "users (old window) /there/1",
+  ];
   assert.deepEqual(await requests(), twice);
 
   const later = await openOld();
@@ -177,6 +185,10 @@ test("what is deleted here stays deleted, unless someone edits it in the old win
   await old.save(({ spaces }) => spaces[0].variables.push(plain("page", "2")));
   assert.deepEqual(await requests(), []);
   assert.deepEqual((await saved()).spaces.map((space) => space.name), ["Billing"]);
+
+  await (await open()).deleteSpace("billing");
+  await old.save(({ spaces }) => (spaces[0].name = "Renamed there"));
+  assert.deepEqual((await open()).spaces.map((space) => space.name), ["Renamed there"]);
 });
 
 test("a change that is taken back in an old window is taken back here", async () => {
@@ -330,8 +342,12 @@ test("a value from an old window is kept like one from here", async () => {
   await store.load();
   await store.setVariables(GLOBAL_SCOPE, (saved) => [...saved, plain("page", "1")]);
   await forgotten.save((rows) => rows);
-  const variables = await (await open()).withSecrets(GLOBAL_SCOPE);
-  assert.deepEqual(variables, [token("v2"), plain("page", "1")]);
+  const later = await open();
+  assert.deepEqual(await later.withSecrets(GLOBAL_SCOPE), [token("v2"), plain("page", "1")]);
+
+  // The next save here puts it back where an old window looks for it.
+  await later.setVariables(GLOBAL_SCOPE, (saved) => saved);
+  assert.equal(await context.secrets.get("postbox.secret.global.token"), "v2");
 });
 
 test("a secret that is emptied or removed leaves no value in the keychain", async () => {

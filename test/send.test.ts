@@ -77,6 +77,12 @@ const call = (url: string) =>
     2000
   );
 
+test("an address in an answer that is no redirect is not followed", async () => {
+  const { origin, received } = await serve();
+  assert.equal((await call(go(origin, 201, "/created"))).status, 201);
+  assert.equal(received.length, 1);
+});
+
 test("a credential goes to no other host, and does not come back by a detour", async () => {
   const [first, other] = [await serve(), await serve()];
   const back = go(other.origin, 307, `${first.origin}/end`);
