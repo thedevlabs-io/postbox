@@ -68,6 +68,11 @@ export class Store {
     }
   }
 
+  removeOldDrafts(): void {
+    this.workspace.removeOldDrafts();
+    this.history.removeOldDrafts();
+  }
+
   follow(onFailure: (err: unknown) => void): vscode.Disposable {
     return vscode.Disposable.from(
       this.workspace.follow(onFailure),

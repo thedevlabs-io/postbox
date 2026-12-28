@@ -94,6 +94,11 @@ export class SharedFile<T> {
     });
   }
 
+  removeOldDrafts(): void {
+    this.file.removeOldDrafts();
+    this.backup.removeOldDrafts();
+  }
+
   /** Read, and write back what an old window has written over. */
   restore(): Promise<void> {
     return this.change((saved) => saved);
@@ -193,6 +198,8 @@ export class SharedFile<T> {
     const next = this.format.stamp(edited, this.current);
     const text = await this.writeDrafts(next);
     if (!(await patiently(() => this.swapInUnlessOutdated()))) {
+      this.file.discardDraft();
+      this.backup.discardDraft();
       return this.apply(edit);
     }
     await this.accept(next, text);

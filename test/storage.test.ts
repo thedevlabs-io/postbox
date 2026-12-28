@@ -4,7 +4,18 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { lstat, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  symlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionContext } from "vscode";
@@ -207,6 +218,56 @@ test("a file that disappears comes back, whether a window is open or not", async
   assert.deepEqual((await saved()).spaces.map((space) => space.name), ["Billing", "Internal"]);
 });
 
+test("a save that comes too late leaves no draft behind", async () => {
+  const space = await first.addSpace("Billing");
+  const { id } = await first.addRequest(space.id, "Untitled");
+  await second.load();
+  const type = (window: Store, url: string) => window.updateRequest(id, (now) => ({ ...now, url }));
+  await Promise.all([type(first, "/first"), type(second, "/second")]);
+  assert.deepEqual((await readdir(folder)).sort(), ["workspace.backup.json", "workspace.json"]);
+});
+
+test("the drafts that a crash left behind go after a day, and nothing else does", async () => {
+  await first.addSpace("Billing");
+  await mkdir(file("synced"));
+  await rename(file("workspace.json"), file("synced/requests.json"));
+  await symlink("synced/requests.json", file("workspace.json"));
+  const ending = (id: number) => `.postbox-${id}f8fad5b-d9cb-469f-a165-70867728950e.tmp`;
+  const twoDaysAgo = Date.now() / 1000 - 2 * 24 * 60 * 60;
+  const add = async (name: string) => {
+    await writeFile(file(name), "typed keys");
+    await utimes(file(name), twoDaysAgo, twoDaysAgo);
+  };
+  const drafts = ["synced/requests.json", "workspace.backup.json", "history.json", "history.backup.json"];
+  await Promise.all(drafts.map((name) => add(name + ending(1))));
+  const others = [
+    "synced/requests.json.tmp",
+    `synced/requests.json${ending(1)}.txt`,
+    `synced/my-requests.json${ending(1)}`,
+    `synced/workspace.json${ending(1)}`,
+    `history.json${ending(1).replace("postbox-", "")}`,
+  ];
+  await Promise.all(others.map(add));
+  const inUse = `synced/requests.json${ending(2)}`;
+  await writeFile(file(inUse), "a window saves right now");
+  await mkdir(file(`history.json${ending(3)}`));
+  await utimes(file(`history.json${ending(3)}`), twoDaysAgo, twoDaysAgo);
+
+  new Store(context).removeOldDrafts();
+  assert.deepEqual(
+    (await readdir(folder, { recursive: true })).sort(),
+    [
+      ...others,
+      inUse,
+      `history.json${ending(3)}`,
+      "synced",
+      "synced/requests.json",
+      "workspace.backup.json",
+      "workspace.json",
+    ].sort()
+  );
+});
+
 test("a file that is a link stays one, and the save lands behind it", async () => {
   await first.addSpace("Billing");
   await rename(file("workspace.json"), file("synced.json"));
@@ -222,6 +283,7 @@ test("a link into a folder that is not there does not stop the extension", async
   await symlink("not-connected/workspace.json", file("workspace.json"));
   const later = new Store(context);
   await later.load();
+  later.removeOldDrafts();
   assert.deepEqual(later.spaces, []);
 });
 

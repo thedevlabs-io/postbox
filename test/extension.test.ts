@@ -7,7 +7,7 @@ import { once } from "node:events";
 import fs from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate as allPromises } from "node:timers/promises";
@@ -90,6 +90,22 @@ test("the welcome shows once, and never to someone with saved requests", async (
   shown.length = 0;
   await activate(install(folder));
   assert.deepEqual(shown, []);
+});
+
+test("a draft that a crash left behind goes with the start, or its name is told", async (t) => {
+  const draft = join(folder, "workspace.json.postbox-0f8fad5b-d9cb-469f-a165-70867728950e.tmp");
+  await writeFile(draft, "typed keys");
+  await utimes(draft, 0, 0);
+  const refused = t.mock.method(fs, "rmSync", (path: string) => {
+    throw new Error(`EACCES: permission denied, unlink '${path}'`);
+  });
+  await activate(context);
+  assert.ok(shown.some((text) => text.includes("couldn't remove an old copy") && text.includes(draft)));
+  assert.ok(shown.includes("Welcome to Postbox"));
+
+  refused.mock.restore();
+  await activate(context);
+  await assert.rejects(readFile(draft), /ENOENT/);
 });
 
 test("a new request without a space creates the space first", async () => {
