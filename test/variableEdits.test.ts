@@ -20,6 +20,11 @@ test("what is typed in the tab stays, and everything else is what is saved now",
   );
 });
 
+test("a variable that only becomes a secret is an edit too", () => {
+  const secret = { ...v("token", "1"), secret: true };
+  assert.deepEqual([...inThePage([v("token", "1")], [secret], [v("token", "1")])], [secret]);
+});
+
 test("spaces around a name make no other variable", () => {
   const typed = [v(" base ", "1")];
   assert.deepEqual([...inThePage([], typed, [v("base", "1")])], typed);

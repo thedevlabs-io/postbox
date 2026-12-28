@@ -155,6 +155,15 @@ test("a damaged history leaves the requests usable, and can be cleared", async (
   assert.deepEqual(later.historyEntries.map((e) => e.id), ["kept"]);
 });
 
+test("a history that is cleared is gone here, in the file and in its backup", async () => {
+  await first.addHistory(call("private"));
+  await first.clearHistory();
+  assert.deepEqual(first.historyEntries, []);
+  for (const name of ["history.json", "history.backup.json"]) {
+    assert.equal(await readFile(file(name), "utf8"), "[]\n");
+  }
+});
+
 test("a save that breaks off leaves the last saved file whole", async (t) => {
   await first.addSpace("Billing");
   t.mock.method(fs, "renameSync", () => {
@@ -295,6 +304,23 @@ test("variables of a space that another window deleted leave no secret behind", 
   const token = { key: "token", value: "s3cret", secret: true };
   await assert.rejects(second.setVariables(space.id, () => [token]), /no longer exists/);
   assert.equal(await context.secrets.get(`postbox.secret.${space.id}.token`), undefined);
+});
+
+test("the variables of one space are saved in that space only", async () => {
+  const billing = await first.addSpace("Billing");
+  const internal = await first.addSpace("Internal");
+  await first.setVariables(billing.id, () => [plain("base", "billing")]);
+  await first.setVariables(internal.id, () => [plain("base", "internal")]);
+  assert.deepEqual(await first.withSecrets(billing.id), [plain("base", "billing")]);
+  assert.deepEqual(await first.withSecrets(internal.id), [plain("base", "internal")]);
+});
+
+test("an import brings the requests and the variables of a space", async () => {
+  const { id: _id, spaceId: _spaceId, ...request } = await first.addRequest("other", "Create invoice");
+  const variables = [plain("base", "https://api.example")];
+  const [id] = await first.importSpaces([{ name: "Billing", variables, requests: [request] }], []);
+  assert.deepEqual(await first.withSecrets(id), variables);
+  assert.deepEqual(first.requestsIn(id).map(({ name }) => name), ["Create invoice"]);
 });
 
 test("an import adds globals, and keeps the value of a secret that is already there", async () => {

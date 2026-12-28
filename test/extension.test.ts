@@ -27,6 +27,7 @@ import {
   fileChanged,
   install,
   nextTab,
+  settings,
   shown,
   tabs,
   trees,
@@ -43,6 +44,7 @@ beforeEach(async () => {
   context = install(folder);
   [...tabs].forEach((tab) => tab.dispose());
   answers.length = shown.length = 0;
+  settings.clear();
 });
 /** What VS Code does when a window closes. A save that is still on its way must not end in the next test. */
 afterEach(async () => {
@@ -413,6 +415,14 @@ test("the tab and the history say what a redirect left out", async (t) => {
   await settled();
   const [{ url: stored, response }] = await history();
   assert.deepEqual([stored, response?.body, response?.notice], ["{{base}}", "done", undefined]);
+
+  settings.set("postbox.history.storeResponseBodies", false);
+  const third = answerIn(tab);
+  tab.send({ type: "send", request: { ...request, url } });
+  assert.equal(((await third).response as ResponseSummary).body, "done");
+  await settled();
+  const [{ response: withoutBody }] = await history();
+  assert.deepEqual([withoutBody?.body, withoutBody?.bodyTruncated], ["", true]);
 });
 
 test("a secret stays out of the history wherever a server repeats it", async (t) => {

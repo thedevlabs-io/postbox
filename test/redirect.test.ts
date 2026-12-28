@@ -12,7 +12,12 @@ const scope = {
   space: [{ key: "token", value: "s3cret/+", secret: true }],
 };
 
-function redirected(change: Partial<RequestDef>, to: string, from = "https://api.example/x") {
+function redirected(
+  change: Partial<RequestDef>,
+  to: string,
+  from = "https://api.example/x",
+  status = 307
+) {
   const request: RequestDef = {
     id: "r1",
     spaceId: "s1",
@@ -26,7 +31,7 @@ function redirected(change: Partial<RequestDef>, to: string, from = "https://api
     ...change,
   };
   const { live, credentials } = buildPair(request, scope);
-  return nextCall(live, credentials, 307, to);
+  return nextCall(live, credentials, status, to);
 }
 
 const row = (key: string, value: string) => ({ key, value, enabled: true });
@@ -87,6 +92,20 @@ test("another port and http after https are another host, the step to https is n
   assert.equal(leftOut("http://api.example/x", "https://api.example:8443/x"), true);
   assert.equal(leftOut("http://api.example/x", "https://api.example/x"), false);
   assert.equal(leftOut("https://api.example/x", "/y"), false);
+});
+
+test("the method and the body follow the rules of fetch", () => {
+  const next = (method: RequestDef["method"], status: number) => {
+    const { request } = redirected({ method, body: json("{}") }, "/y", undefined, status);
+    return `${request.method} ${request.body ?? "without a body"}`;
+  };
+  for (const status of [301, 302, 303]) {
+    assert.equal(next("POST", status), "GET without a body");
+  }
+  assert.equal(next("PUT", 303), "GET without a body");
+  assert.equal(next("PUT", 302), "PUT {}");
+  assert.equal(next("POST", 308), "POST {}");
+  assert.equal(next("HEAD", 303), "HEAD without a body");
 });
 
 test("a password that the server puts into the address is not repeated in the failure", () => {
