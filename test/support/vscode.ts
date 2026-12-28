@@ -128,6 +128,7 @@ export const window = {
   setStatusBarMessage: () => undefined,
   showInputBox: (options: { title: string }) => ask(options.title),
   showQuickPick: (_items: unknown, options: { title: string }) => ask(options.title),
+  showSaveDialog: (options: { title: string }) => ask(options.title),
   registerTreeDataProvider: (id: string, provider: TreeProvider) => trees.set(id, provider),
   createWebviewPanel: (_type: string, title: string): WebviewTab => {
     const tab = new WebviewTab(title);

@@ -63,9 +63,13 @@ be "simplified" into searching the finished request for secret values: percent
 encoding, form encoding and base64 (Basic auth) all hide the raw value from any
 such search, which is exactly how the first version leaked.
 
-Data we did not construct — response bodies and headers — is scrubbed with
-`redactSecrets`, which is why `secretValues` returns each secret's raw,
-percent-encoded and base64 forms.
+Data we did not construct (response bodies, headers and error messages) is
+scrubbed with `redactSecrets`, which is why `secretValues` returns each secret's
+raw, percent-encoded and base64 forms, and the host of a secret address.
+
+A credential that was typed in without a variable is no secret value to the code,
+so `buildExport` leaves it out by its place: the Auth fields and the headers in
+`CREDENTIAL_HEADERS`.
 
 `store.setVariables` is the only writer of secret values, and it blanks them in
 the JSON it persists.

@@ -3,7 +3,13 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildExport, parseImport, secretsNeedingValues, uniqueName } from "../src/core/portability";
+import {
+  buildExport,
+  parseImport,
+  requestsWithTypedCredentials,
+  secretsNeedingValues,
+  uniqueName,
+} from "../src/core/portability";
 import { emptyAuth, emptyBody, type Workspace } from "../src/core/types";
 
 function workspace(): Workspace {
@@ -33,6 +39,30 @@ test("a secret's value never reaches the export", () => {
   assert.deepEqual(file.spaces[0].variables, [{ key: "token", value: "", secret: true }]);
 });
 
+test("a typed credential never reaches the export, not even one of another auth kind", () => {
+  const typed = workspace();
+  typed.requests[0].auth = {
+    kind: "none",
+    token: "typed-token",
+    username: "typed-user",
+    password: "typed-password",
+    headerName: "X-Key",
+  };
+  typed.requests[0].headers = [
+    { key: "authorization", value: "Bearer typed-header", enabled: false },
+    { key: "Cookie", value: "session={{session}}", enabled: true },
+    { key: "Accept", value: "application/json", enabled: true },
+  ];
+  const file = buildExport(typed, "2026-08-07T00:00:00Z");
+  assert.equal(JSON.stringify(file).includes("typed-"), false);
+  assert.deepEqual(
+    file.spaces[0].requests[0].headers.map((row) => row.value),
+    ["", "session={{session}}", "application/json"]
+  );
+  assert.deepEqual(requestsWithTypedCredentials(typed), ["List users"]);
+  assert.deepEqual(requestsWithTypedCredentials(workspace()), []);
+});
+
 test("plain variables and request definitions survive the round trip", () => {
   const file = buildExport(workspace(), "2026-08-07T00:00:00Z");
   const parsed = parseImport(JSON.parse(JSON.stringify(file)));
@@ -41,6 +71,7 @@ test("plain variables and request definitions survive the round trip", () => {
   assert.deepEqual(parsed.globals, [{ key: "ua", value: "postbox", secret: false }]);
   assert.equal(parsed.spaces[0].requests[0].url, "{{base}}/users");
   assert.equal(parsed.spaces[0].requests[0].auth.kind, "bearer");
+  assert.equal(parsed.spaces[0].requests[0].auth.token, "{{token}}");
   assert.equal(parsed.spaces[0].requests[0].params[0].key, "page");
 });
 

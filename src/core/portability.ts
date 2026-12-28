@@ -1,5 +1,5 @@
 // ABOUTME: Export and import of spaces, requests and variable *names* as a shareable JSON file.
-// ABOUTME: Secret values are never written out — the file is meant to be safe to commit.
+// ABOUTME: Secret values and typed credentials are never written out. The file is meant to be shared.
 
 import {
   emptyAuth,
@@ -10,6 +10,7 @@ import {
   type Variable,
   type Workspace,
 } from "./types";
+import { referenced } from "./vars";
 
 export const EXPORT_VERSION = 1;
 
@@ -30,6 +31,45 @@ function exportVariables(variables: Variable[]): Variable[] {
   return variables.map((v) => (v.secret ? { ...v, value: "" } : { ...v }));
 }
 
+/** These headers are credentials by definition. The Auth tab proposes the last one. */
+const CREDENTIAL_HEADERS = ["authorization", "proxy-authorization", "cookie", "x-api-key"];
+
+const isCredentialHeader = (name: string): boolean =>
+  CREDENTIAL_HEADERS.includes(name.trim().toLowerCase());
+
+/** Without a {{variable}} in it, the text is the credential itself. */
+const isTypedIn = (value: string): boolean => value.trim() !== "" && referenced(value).length === 0;
+
+const withoutTyped = (value: string): string => (isTypedIn(value) ? "" : value);
+
+function exportRequest(request: RequestDef): Omit<RequestDef, "id" | "spaceId"> {
+  const { id: _id, spaceId: _spaceId, ...rest } = request;
+  return {
+    ...rest,
+    headers: rest.headers.map((row) =>
+      isCredentialHeader(row.key) ? { ...row, value: withoutTyped(row.value) } : row
+    ),
+    // The tab keeps the fields of every auth kind, also of the ones that are not in use.
+    auth: {
+      ...rest.auth,
+      token: withoutTyped(rest.auth.token),
+      username: withoutTyped(rest.auth.username),
+      password: withoutTyped(rest.auth.password),
+    },
+  };
+}
+
+/** The names of the requests whose typed credentials an export leaves out. */
+export function requestsWithTypedCredentials(workspace: Workspace): string[] {
+  const credentials = ({ auth, headers }: RequestDef): string[] => [
+    auth.token,
+    auth.username,
+    auth.password,
+    ...headers.filter((row) => isCredentialHeader(row.key)).map((row) => row.value),
+  ];
+  return workspace.requests.filter((r) => credentials(r).some(isTypedIn)).map((r) => r.name);
+}
+
 export function buildExport(workspace: Workspace, exportedAt: string): ExportFile {
   return {
     format: "postbox",
@@ -41,7 +81,7 @@ export function buildExport(workspace: Workspace, exportedAt: string): ExportFil
       variables: exportVariables(space.variables),
       requests: workspace.requests
         .filter((r) => r.spaceId === space.id)
-        .map(({ id: _id, spaceId: _spaceId, ...rest }) => rest),
+        .map(exportRequest),
     })),
   };
 }

@@ -1,8 +1,14 @@
 // ABOUTME: Export and import commands, including the prompt to fill in missing secrets.
-// ABOUTME: The file written here is meant to be committable — it never carries a secret value.
+// ABOUTME: The file is meant to be shared, so the message says what is in it and what is not.
 
 import * as vscode from "vscode";
-import { buildExport, parseImport, secretsNeedingValues, uniqueName } from "../core/portability";
+import {
+  buildExport,
+  parseImport,
+  requestsWithTypedCredentials,
+  secretsNeedingValues,
+  uniqueName,
+} from "../core/portability";
 import type { Store } from "../storage/store";
 import { fillMissingSecrets } from "./variables";
 
@@ -37,8 +43,10 @@ export async function exportSpaces(store: Store, spaceId?: string): Promise<void
     target,
     new TextEncoder().encode(JSON.stringify(payload, null, 2) + "\n")
   );
+  const typed = requestsWithTypedCredentials(scoped);
+  const alsoLeftOut = typed.length > 0 ? ` Typed credentials were left out of: ${typed.join(", ")}.` : "";
   void vscode.window.showInformationMessage(
-    "Postbox: exported. Secret values were left out, so this file is safe to commit."
+    `Postbox: exported without the values of secret variables. Headers, params and bodies are in the file as you typed them, so look through it before you commit it.${alsoLeftOut}`
   );
 }
 

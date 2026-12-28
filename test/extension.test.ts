@@ -20,6 +20,7 @@ import {
   shown,
   tabs,
   trees,
+  Uri,
   type WebviewTab,
 } from "./support/vscode";
 
@@ -229,4 +230,18 @@ test("a failed call says why, and leaves nothing of a secret in the history", as
   assert.equal(viaSecretAddress.url, "{{base}}/users");
   assert.equal(viaSecretAddress.error, "ECONNREFUSED");
   assert.ok(!history.includes("s3cret"));
+});
+
+test("an export names the requests whose typed credentials it leaves out", async () => {
+  const tab = await firstRun();
+  const [request] = (await saved()).requests;
+  const auth = { ...request.auth, kind: "bearer", token: "typed-token" };
+  tab.send({ type: "change", request: { ...request, url: "https://api.example/users", auth } });
+  await settled();
+
+  const target = join(folder, "export.json");
+  answers.push(Uri.file(target));
+  await commands.executeCommand("postbox.export");
+  assert.ok(!(await readFile(target, "utf8")).includes("typed-token"));
+  assert.match(shown.at(-1) ?? "", /credentials were left out of: \/users/);
 });

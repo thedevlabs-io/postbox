@@ -24,8 +24,8 @@ generated code snippets carry the variable *name*, never the value.
   VS Code's `SecretStorage`.
 - **History.** Every call with its request, response, status, timing and size,
   and a one-click **Run again**.
-- **Export and import.** A JSON file that is safe to commit and that a teammate
-  can import. Export everything from the Spaces title bar, or one space from its
+- **Export and import.** A JSON file for your team, without the values of your
+  secrets. Export everything from the Spaces title bar, or one space from its
   right-click menu.
 - **Copy as code.** curl, fetch or axios, ready to paste into a ticket.
 - **Looks native.** The panels use your VS Code theme, including light, dark
@@ -90,14 +90,18 @@ on Linux. From then on:
 
 - The value is **never written** to the extension's JSON files.
 - **Exports carry the name and an empty value.** On import, Postbox tells you
-  which secrets need a value. The file is safe to commit.
+  which secrets need a value. A credential typed straight into the Auth tab, or
+  into an `Authorization`, `Cookie` or `X-API-Key` header, is left out as well.
 - **History stores `{{token}}`, not the token.** Before a call is recorded,
   each resolved secret value is written back as its variable name.
 - **Copy as code** produces `{{placeholders}}` too, so a snippet in a ticket is
   not a live credential.
 
-Two limits to know about:
+Three limits to know about:
 
+- **Everything else is exported as you typed it.** Postbox can't recognise a key
+  in a param, a body or a header of your own. Use a secret variable there, and
+  the file is safe to commit.
 - **Response bodies are stored in history by default**, and a response can
   contain a token that Postbox cannot recognise. Turn off
   `postbox.history.storeResponseBodies` to keep only status, timing and headers.
