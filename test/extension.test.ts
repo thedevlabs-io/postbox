@@ -267,6 +267,21 @@ test("the last thing that a Variables tab is told is the newest", async () => {
   assert.deepEqual(tabs[0].posted.at(-1)?.variables, []);
 });
 
+test("the Variables tab can save what was typed before it shows another space", async () => {
+  await firstRun();
+  const spaceId = (await saved()).spaces[0].id;
+  await commands.executeCommand("postbox.editGlobals");
+  await commands.executeCommand("postbox.editGlobals");
+  const tab = tabs[1];
+  assert.deepEqual(tab.posted, []);
+
+  await commands.executeCommand("postbox.editVariables", { spaceId });
+  assert.deepEqual(tab.posted, [{ type: "leave", scopeId: GLOBAL_SCOPE, to: spaceId }]);
+  assert.equal(tab.title, "Variables — Global");
+  tab.send({ type: "switch", scopeId: spaceId });
+  assert.equal(tab.title, "Variables — Billing");
+});
+
 test("the Variables tab of a deleted space keeps its rows", async () => {
   await firstRun();
   const spaceId = (await saved()).spaces[0].id;

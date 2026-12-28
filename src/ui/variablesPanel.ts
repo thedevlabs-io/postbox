@@ -20,6 +20,20 @@ export class VariablesPanel {
   private static refreshes = 0;
 
   static async show(host: VariablesHost, scopeId: string): Promise<void> {
+    const open = VariablesPanel.panel;
+    if (open) {
+      if (scopeId !== VariablesPanel.scopeId) {
+        // The page saves what was typed before it asks for the other scope.
+        const message = { type: "leave", scopeId: VariablesPanel.scopeId, to: scopeId };
+        void open.webview.postMessage(message);
+      }
+      open.reveal(open.viewColumn);
+      return;
+    }
+    await VariablesPanel.fill(host, scopeId);
+  }
+
+  private static async fill(host: VariablesHost, scopeId: string): Promise<void> {
     if (!VariablesPanel.panel) {
       const panel = vscode.window.createWebviewPanel(
         "postbox.variables",
@@ -47,7 +61,7 @@ export class VariablesPanel {
             }
           );
         } else if (msg.type === "switch") {
-          void VariablesPanel.show(host, String(msg.scopeId));
+          void VariablesPanel.fill(host, String(msg.scopeId));
         } else if (msg.type === "ready") {
           // The page starts again, with what it held at first, when the tab moves to a window of its own.
           VariablesPanel.refresh(host);

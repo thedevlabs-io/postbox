@@ -244,9 +244,15 @@ ${baseScript}
     }
   }
 
+  function leaveFor(scopeId) {
+    save();
+    vscode.postMessage({ type: 'switch', scopeId });
+  }
+
   window.addEventListener('message', (e) => {
     const m = e.data;
     if (m.scopeId !== state.scopeId) { return; }
+    if (m.type === 'leave') { leaveFor(m.to); }
     if (m.type === 'unsaved') { markDirty(); }
     if (m.type === 'saved') {
       const rows = applyEdits(loaded, variables, m.variables);
@@ -263,10 +269,7 @@ ${baseScript}
     if (option.id === state.scopeId) { o.selected = true; }
     scope.appendChild(o);
   }
-  scope.addEventListener('change', () => {
-    save();
-    vscode.postMessage({ type: 'switch', scopeId: scope.value });
-  });
+  scope.addEventListener('change', () => leaveFor(scope.value));
 
   el('add').addEventListener('click', addVariable);
   el('add-first').addEventListener('click', addVariable);
