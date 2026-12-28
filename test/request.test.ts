@@ -151,8 +151,7 @@ test("a secret in a query param does not survive url encoding into the safe copy
     tricky
   );
   assert.ok(live.url.includes(encodeURIComponent("a+b/c=")));
-  assert.equal(safe.url.includes("a%2Bb"), false);
-  assert.ok(safe.url.includes("sig"));
+  assert.equal(safe.url, "https://api.example/x?sig={{sig}}");
   assert.equal(JSON.stringify(safe).includes("a+b/c="), false);
 });
 

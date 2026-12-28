@@ -43,6 +43,18 @@ test("placeholders are preserved, so secrets re-resolve rather than replay stale
   ]);
 });
 
+test("a recorded address gets its placeholders back, encoded or not", () => {
+  const encoded = requestFromHistory(
+    entry({ url: "https://api.example/users/%7B%7Bid%7D%7D?key=%7B%7Bkey%7D%7D&off=100%" })
+  );
+  assert.equal(encoded.url, "https://api.example/users/{{id}}");
+  assert.deepEqual(encoded.params, [
+    { key: "key", value: "{{key}}", enabled: true },
+    { key: "off", value: "100%", enabled: true },
+  ]);
+  assert.equal(requestFromHistory(entry({ url: "{{base}}/users?page=1" })).url, "{{base}}/users");
+});
+
 test("a json body is restored in json mode", () => {
   const rebuilt = requestFromHistory(
     entry({

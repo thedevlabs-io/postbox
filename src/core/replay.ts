@@ -2,23 +2,15 @@
 // ABOUTME: History holds the redacted copy, so {{placeholders}} survive and re-resolve on send.
 
 import { emptyAuth, emptyBody, type HistoryEntry, type KeyValue, type RequestDef } from "./types";
+import { splitUrl } from "./urlParams";
+import { readablePlaceholders } from "./vars";
 
-function splitUrl(url: string): { url: string; params: KeyValue[] } {
-  const mark = url.indexOf("?");
-  if (mark < 0) {
-    return { url, params: [] };
-  }
-  const params: KeyValue[] = [];
-  for (const pair of url.slice(mark + 1).split("&")) {
-    if (!pair) {
-      continue;
-    }
-    const eq = pair.indexOf("=");
-    const key = decodeURIComponent(eq < 0 ? pair : pair.slice(0, eq));
-    const value = eq < 0 ? "" : decodeURIComponent(pair.slice(eq + 1).replace(/\+/g, " "));
-    params.push({ key, value, enabled: true });
-  }
-  return { url: url.slice(0, mark), params };
+/** A recorded URL is percent-encoded, so its query is decoded back into rows. */
+function splitRecorded(recorded: string): { url: string; params: KeyValue[] } {
+  const { base } = splitUrl(recorded);
+  const query = new URLSearchParams(recorded.slice(base.length + 1));
+  const params = [...query].map(([key, value]) => ({ key, value, enabled: true }));
+  return { url: readablePlaceholders(base), params };
 }
 
 /**
@@ -27,7 +19,7 @@ function splitUrl(url: string): { url: string; params: KeyValue[] } {
  * on the next send, and guessing the original auth kind would be lossy.
  */
 export function requestFromHistory(entry: HistoryEntry): Omit<RequestDef, "id" | "spaceId"> {
-  const { url, params } = splitUrl(entry.url);
+  const { url, params } = splitRecorded(entry.url);
   const contentType = entry.requestHeaders.find(
     ([key]) => key.toLowerCase() === "content-type"
   )?.[1];

@@ -1,6 +1,7 @@
 // ABOUTME: Markup, styles and browser-side script for the request tab.
 // ABOUTME: Split from requestPanel.ts so neither file mixes UI text with extension logic.
 
+import { joinUrl, mergeFromUrl, splitUrl } from "../core/urlParams";
 import { csp, nonce } from "./webview";
 import { baseScript } from "./script";
 import { baseStyles } from "./style";
@@ -412,29 +413,11 @@ ${baseScript}
 
   // ---- url <-> params ----------------------------------------------------
 
-  function splitUrl(url) {
-    const mark = url.indexOf('?');
-    if (mark < 0) { return { base: url, params: [] }; }
-    const params = [];
-    for (const pair of url.slice(mark + 1).split('&')) {
-      if (pair === '') { continue; }
-      const eq = pair.indexOf('=');
-      params.push({
-        key: eq < 0 ? pair : pair.slice(0, eq),
-        value: eq < 0 ? '' : pair.slice(eq + 1),
-        enabled: true,
-      });
-    }
-    return { base: url.slice(0, mark), params };
-  }
-
-  function joinUrl(base, params) {
-    const query = params
-      .filter((p) => p.enabled !== false && p.key.trim() !== '')
-      .map((p) => (p.value === '' ? p.key : p.key + '=' + p.value))
-      .join('&');
-    return query === '' ? base : base + '?' + query;
-  }
+  // The tested functions themselves, so the tests guard what the tab runs. Bound to
+  // names here because the minified build renames the declarations.
+  const splitUrl = ${splitUrl.toString()};
+  const joinUrl = ${joinUrl.toString()};
+  const mergeFromUrl = ${mergeFromUrl.toString()};
 
   function syncUrlFromParams() {
     el('url').value = joinUrl(request.url, request.params);
@@ -444,9 +427,8 @@ ${baseScript}
 
   function syncParamsFromUrl() {
     const parsed = splitUrl(el('url').value);
-    const kept = request.params.filter((row) => row.enabled === false || row.key.trim() === '');
     request.url = parsed.base;
-    request.params = [...parsed.params, ...kept];
+    request.params = mergeFromUrl(request.params, parsed.params);
     renderTable('params', request.params, onParamsChanged);
     paintChips();
     paintCounts();

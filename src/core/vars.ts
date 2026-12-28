@@ -98,7 +98,7 @@ export function redactSecrets(text: string, secrets: { key: string; value: strin
   return out;
 }
 
-/** Names referenced by a piece of text, for the "unresolved variable" warning. */
+/** Names referenced by a piece of text. */
 export function referenced(text: string): string[] {
   const keys: string[] = [];
   for (const match of text.matchAll(TOKEN)) {
@@ -107,4 +107,9 @@ export function referenced(text: string): string[] {
     }
   }
   return keys;
+}
+
+/** `new URL()` percent-encodes the braces of a placeholder. This writes `{{name}}` back. */
+export function readablePlaceholders(url: string): string {
+  return url.replace(/%7B%7B([\w.-]+)%7D%7D/gi, "{{$1}}");
 }

@@ -2,7 +2,7 @@
 // ABOUTME: Pure — no network here, so the exact wire format is unit-testable.
 
 import type { Auth, KeyValue, RequestDef } from "./types";
-import { jsonEscape, maskSecrets, substitute, type Scope } from "./vars";
+import { jsonEscape, maskSecrets, readablePlaceholders, substitute, type Scope } from "./vars";
 
 export interface BuiltRequest {
   method: string;
@@ -106,8 +106,6 @@ export interface RequestPair {
  * so the safe copy is constructed rather than derived.
  */
 export function buildPair(request: RequestDef, scope: Scope): RequestPair {
-  return {
-    live: buildRequest(request, scope),
-    safe: buildRequest(request, maskSecrets(scope)),
-  };
+  const safe = buildRequest(request, maskSecrets(scope));
+  return { live: buildRequest(request, scope), safe: { ...safe, url: readablePlaceholders(safe.url) } };
 }
