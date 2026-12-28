@@ -1,7 +1,5 @@
 # Postbox
 
-<img src="media/icon.png" width="96" align="right" alt="Postbox logo" />
-
 An API client that lives in your editor. Group requests into **spaces**, share
 values with **variables**, keep a **history** of every call, and export the
 whole thing as JSON **without your API keys riding along**.
@@ -24,8 +22,8 @@ generated code snippets carry the variable *name*, never the value.
   VS Code's `SecretStorage`.
 - **History.** Every call with its request, response, status, timing and size,
   and a one-click **Run again**.
-- **Export and import.** A JSON file that is safe to commit and that a teammate
-  can import. Export everything from the Spaces title bar, or one space from its
+- **Export and import.** A JSON file for your team, without the values of your
+  secrets. Export everything from the Spaces title bar, or one space from its
   right-click menu.
 - **Copy as code.** curl, fetch or axios, ready to paste into a ticket.
 - **Looks native.** The panels use your VS Code theme, including light, dark
@@ -90,14 +88,18 @@ on Linux. From then on:
 
 - The value is **never written** to the extension's JSON files.
 - **Exports carry the name and an empty value.** On import, Postbox tells you
-  which secrets need a value. The file is safe to commit.
+  which secrets need a value. A credential typed straight into the Auth tab, or
+  into an `Authorization`, `Cookie` or `X-API-Key` header, is left out as well.
 - **History stores `{{token}}`, not the token.** Before a call is recorded,
   each resolved secret value is written back as its variable name.
 - **Copy as code** produces `{{placeholders}}` too, so a snippet in a ticket is
   not a live credential.
 
-Two limits to know about:
+Three limits to know about:
 
+- **Everything else is exported as you typed it.** Postbox can't recognise a key
+  in a param, a body or a header of your own. Use a secret variable there, and
+  the file is safe to commit.
 - **Response bodies are stored in history by default**, and a response can
   contain a token that Postbox cannot recognise. Turn off
   `postbox.history.storeResponseBodies` to keep only status, timing and headers.
@@ -115,24 +117,9 @@ accident.
 | `postbox.history.storeResponseBodies` | `true` | Keep response bodies in history |
 | `postbox.request.timeoutMs` | `30000` | How long to wait for a response, in milliseconds |
 
-## Contributing
+## Help
 
-Bug reports and pull requests are welcome on
-[GitHub](https://github.com/thedevlabs-io/postbox/issues).
-
-```bash
-npm install
-npm run lint && npm test
-npm run build
-```
-
-Press **F5** in VS Code to launch an Extension Development Host. To build an
-installable package:
-
-```bash
-npm run package
-code --install-extension postbox-0.1.0.vsix
-```
+Found a bug, or miss something? [Write to us](https://www.thedevlabs.io/contact/).
 
 ## License
 

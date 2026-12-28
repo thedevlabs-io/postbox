@@ -1,5 +1,5 @@
 // ABOUTME: {{variable}} substitution and the space-over-global precedence rule.
-// ABOUTME: Also handles writing secret values back out as {{key}} before anything is stored.
+// ABOUTME: Also makes the scope in which every secret stands for its own name.
 
 import type { Variable } from "./types";
 
@@ -64,47 +64,21 @@ export function maskSecrets(scope: Scope): Scope {
   return { globals: mask(scope.globals), space: mask(scope.space) };
 }
 
-/**
- * Every form a secret value might appear in — raw and percent-encoded — longest
- * first so overlapping values redact cleanly. Used on data we did not construct
- * (response bodies and headers), where a secret can come back re-encoded.
- */
-export function secretValues(scope: Scope): { key: string; value: string }[] {
-  const forms: { key: string; value: string }[] = [];
-  for (const variable of [...scope.space, ...scope.globals]) {
-    if (!variable.secret || variable.value === "") {
-      continue;
-    }
-    for (const value of new Set([
-      variable.value,
-      encodeURIComponent(variable.value),
-      Buffer.from(variable.value).toString("base64"),
-    ])) {
-      forms.push({ key: variable.key, value });
-    }
-  }
-  return forms.sort((a, b) => b.value.length - a.value.length);
+export function withoutVariables(text: string): string {
+  return text.replace(TOKEN, "");
 }
 
-/**
- * Replace resolved secret values with their `{{key}}` form. History is stored on
- * disk, so what goes into it must not be the live credential.
- */
-export function redactSecrets(text: string, secrets: { key: string; value: string }[]): string {
-  let out = text;
-  for (const secret of secrets) {
-    out = out.split(secret.value).join(`{{${secret.key}}}`);
-  }
-  return out;
+/** `new URL()` percent-encodes the braces of a placeholder. This writes `{{name}}` back. */
+export function readablePlaceholders(url: string): string {
+  return url.replace(/%7B%7B([\w.-]+)%7D%7D/gi, "{{$1}}");
 }
 
-/** Names referenced by a piece of text, for the "unresolved variable" warning. */
-export function referenced(text: string): string[] {
-  const keys: string[] = [];
-  for (const match of text.matchAll(TOKEN)) {
-    if (!keys.includes(match[1])) {
-      keys.push(match[1]);
-    }
+/** Base64 hides a placeholder in Basic auth, so nothing can resolve it. This gives "name:password" back. */
+export function basicWithPlaceholder([name, value]: [string, string]): string | undefined {
+  const encoded = /^Basic +([A-Za-z\d+/]+=*)$/i.exec(value)?.[1];
+  if (name.toLowerCase() !== "authorization" || encoded === undefined) {
+    return undefined;
   }
-  return keys;
+  const text = Buffer.from(encoded, "base64").toString();
+  return withoutVariables(text) === text ? undefined : text;
 }

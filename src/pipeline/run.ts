@@ -3,15 +3,25 @@
 
 import * as vscode from "vscode";
 import { buildPair } from "../core/request";
-import { send } from "../core/send";
-import { redactSecrets, secretValues } from "../core/vars";
-import type { HistoryEntry, RequestDef } from "../core/types";
+import { failureOf, send } from "../core/send";
+import { redactor } from "../core/redact";
+import type { HistoryEntry, RequestDef, ResponseSummary } from "../core/types";
 import type { Store } from "../storage/store";
+import { reasonOf, showFailure } from "../ui/failure";
 import { RequestPanel } from "../ui/requestPanel";
 
+/** A server can repeat a secret anywhere, so no text of its answer is left out here. */
+function scrubbed(response: ResponseSummary, scrub: (text: string) => string): ResponseSummary {
+  return JSON.parse(JSON.stringify(response), (_field, value: unknown) =>
+    typeof value === "string" ? scrub(value) : value
+  ) as ResponseSummary;
+}
+
 export async function runRequest(store: Store, request: RequestDef): Promise<void> {
-  const panel = RequestPanel.get(request.id);
+  // The tab can be closed before the answer comes, and a closed tab throws.
+  const openTab = (): RequestPanel | undefined => RequestPanel.get(request.id);
   const report = (message: string): void => {
+    const panel = openTab();
     if (panel) {
       panel.fail(message);
     } else {
@@ -24,7 +34,7 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
   try {
     scope = await store.scopeFor(request.spaceId);
   } catch (err) {
-    report(`Couldn't read variables from the keychain: ${err instanceof Error ? err.message : String(err)}`);
+    report(`Couldn't read variables from the keychain: ${reasonOf(err)}`);
     return;
   }
 
@@ -35,19 +45,21 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
     report("That URL isn't valid once variables are substituted.");
     return;
   }
-  const { live, safe } = pair;
+  const { live, safe, secretAddress, credentials } = pair;
 
-  panel?.pending();
+  openTab()?.pending();
   const config = vscode.workspace.getConfiguration();
   const timeoutMs = config.get<number>("postbox.request.timeoutMs", 30000);
   const keepBody = config.get<boolean>("postbox.history.storeResponseBodies", true);
 
+  const scrub = redactor(scope);
   const entry: HistoryEntry = {
     id: store.newHistoryId(),
     at: Date.now(),
     requestId: request.id,
     spaceName: space?.name ?? "",
-    name: request.name,
+    // The name in a tab can be old.
+    name: store.request(request.id)?.name ?? request.name,
     method: request.method,
     url: safe.url,
     requestHeaders: safe.headers,
@@ -55,27 +67,26 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
   };
 
   try {
-    const response = await send(live, timeoutMs);
+    const response = await send(live, credentials, timeoutMs);
     // The panel shows the real response; only the stored copy is scrubbed, since
     // a response can echo back a secret we sent.
-    panel?.respond(response, live.missing);
-    const secrets = secretValues(scope);
-    const scrub = (text: string): string => redactSecrets(text, secrets);
-    entry.response = {
+    openTab()?.respond(response, live.missing);
+    const kept: ResponseSummary = {
       ...response,
-      headers: response.headers.map(([k, v]) => [k, scrub(v)] as [string, string]),
-      body: keepBody ? scrub(response.body) : "",
+      body: keepBody ? response.body : "",
       bodyTruncated: response.bodyTruncated || !keepBody,
+      // It names a host, which can tell a part of a secret address.
+      notice: secretAddress ? undefined : response.notice,
     };
+    entry.response = scrubbed(kept, scrub);
   } catch (err) {
-    const message =
-      err instanceof Error
-        ? err.name === "AbortError"
-          ? `No response within ${timeoutMs} ms.`
-          : err.message
-        : "Request failed.";
+    const failure = failureOf(err, timeoutMs);
+    // An error can quote a header with its value.
+    const message = scrub(failure.message);
     report(message);
-    entry.error = message;
+    entry.error = secretAddress ? failure.code : message;
   }
-  await store.addHistory(entry);
+  await store
+    .addHistory(entry)
+    .catch((err: unknown) => showFailure("couldn't add this call to the history.", err));
 }

@@ -39,17 +39,24 @@ export async function createRequest(store: Store, spaceId: string): Promise<stri
   return request.id;
 }
 
-/** Save what the tab holds. The name comes from the store, because the tab never edits it. */
-export function saveRequest(store: Store, request: RequestDef): Promise<void> {
-  const saved = store.request(request.id);
-  if (!saved) {
-    return Promise.resolve();
+/**
+ * Save what a tab holds, except for the name. The tab never edits it, so its copy can
+ * be old. `held` is asked when the save has its turn, so that one save takes along
+ * every key that was typed until then.
+ */
+export async function saveRequest(
+  store: Store,
+  requestId: string,
+  held: () => RequestDef
+): Promise<void> {
+  await store.updateRequest(requestId, (saved) => {
+    const request = held();
+    return { ...request, name: nameAfterEdit(saved.name, saved.url, request.url) };
+  });
+  const name = store.request(requestId)?.name;
+  if (name !== undefined) {
+    RequestPanel.get(requestId)?.retitle(name);
   }
-  request.name = nameAfterEdit(saved.name, saved.url, request.url);
-  if (request.name !== saved.name) {
-    RequestPanel.get(request.id)?.retitle(request.name);
-  }
-  return store.updateRequest(request);
 }
 
 export async function renameNode(store: Store, id: string): Promise<void> {
@@ -75,7 +82,7 @@ export async function deleteSpace(store: Store, spaceId: string): Promise<boolea
     return false;
   }
   // Clearing the variables first is what removes the keychain entries.
-  await store.setVariables(spaceId, []);
+  await store.setVariables(spaceId, () => []);
   await store.deleteSpace(spaceId);
   return true;
 }

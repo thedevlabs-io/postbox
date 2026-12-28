@@ -8,9 +8,9 @@ import { HistoryNode, HistoryProvider } from "./ui/historyTree";
 import { RequestPanel } from "./ui/requestPanel";
 import { HistoryView } from "./ui/historyView";
 import { VariablesPanel } from "./ui/variablesPanel";
-import { runRequest } from "./pipeline/run";
-import { copyAsCode, copyResponse } from "./commands/copy";
-import { openVariables } from "./commands/variables";
+import { showFailure } from "./ui/failure";
+import { openRequest, refreshTabs } from "./commands/requestTabs";
+import { openVariables, refreshVariables } from "./commands/variables";
 import { exportSpaces, importSpaces } from "./commands/portability";
 import { clearHistory, runAgain } from "./commands/history";
 import {
@@ -20,67 +20,52 @@ import {
   deleteSpace,
   pickSpace,
   renameNode,
-  saveRequest,
 } from "./commands/spaces";
 import { welcomeOnce } from "./commands/welcome";
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const store = new Store(context);
-  await store.load();
+  const reportLoadFailure = (err: unknown): void =>
+    void showFailure("couldn't load what you saved.", err);
+  const load = async (): Promise<boolean> => {
+    try {
+      await store.load();
+      return true;
+    } catch (err) {
+      reportLoadFailure(err);
+      return false;
+    }
+  };
+  const loaded = await load();
 
   const spaces = new SpacesProvider(store);
   const history = new HistoryProvider(store);
 
-  /** Names only — the webview highlights which variables resolve, never their values. */
-  const variableNames = async (spaceId: string): Promise<string[]> => {
-    const scope = await store.scopeFor(spaceId);
-    return [...scope.space, ...scope.globals].map((v) => v.key);
-  };
-
-  const reportSaveFailure = (err: unknown): void => {
-    const reason = err instanceof Error ? err.message : String(err);
-    void vscode.window.showErrorMessage(`Postbox: couldn't save the request. ${reason}`);
-  };
-
-  const openRequest = (requestId: string): void => {
-    const request = store.request(requestId);
-    if (!request) {
-      return;
-    }
-    void variableNames(request.spaceId).then((names) =>
-      RequestPanel.show(request, {
-        onChange: (updated) => void saveRequest(store, updated).catch(reportSaveFailure),
-        onSend: (updated) => {
-          void saveRequest(store, updated).catch(reportSaveFailure);
-          void runRequest(store, updated);
-        },
-        onCodegen: (updated) => void copyAsCode(store, updated),
-        onCopyResponse: (text) => void copyResponse(text),
-        onEditVariables: (spaceId) => void openVariables(store, spaceId),
-      }, names)
-    );
-  };
+  const open = (requestId: string): void => openRequest(store, requestId);
+  store.onDidChangeElsewhere((requestIds) => refreshTabs(store, requestIds));
+  store.onDidChange(() => refreshVariables(store));
 
   const entryFor = (id: string) => store.historyEntries.find((e) => e.id === id);
 
   context.subscriptions.push(
+    store.follow(reportLoadFailure),
     vscode.window.registerTreeDataProvider("postbox.spaces", spaces),
     vscode.window.registerTreeDataProvider("postbox.history", history),
 
-    vscode.commands.registerCommand("postbox.openRequest", openRequest),
+    vscode.commands.registerCommand("postbox.openRequest", open),
 
     vscode.commands.registerCommand("postbox.openHistory", (arg: string | HistoryNode) => {
       const id = typeof arg === "string" ? arg : arg.entryId;
       const entry = entryFor(id);
       if (entry) {
-        HistoryView.show(entry, (target) => void runAgain(store, target, openRequest));
+        HistoryView.show(entry, (target) => void runAgain(store, target, open));
       }
     }),
 
     vscode.commands.registerCommand("postbox.runAgain", (node?: HistoryNode) => {
       const entry = node ? entryFor(node.entryId) : store.historyEntries[0];
       if (entry) {
-        void runAgain(store, entry, openRequest);
+        void runAgain(store, entry, open);
       }
     }),
 
@@ -91,7 +76,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("postbox.newRequest", async (node?: SpaceNode) => {
       const spaceId = node?.spaceId ?? (await pickSpace(store));
       if (spaceId) {
-        openRequest(await createRequest(store, spaceId));
+        open(await createRequest(store, spaceId));
       }
     }),
 
@@ -104,10 +89,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
     vscode.commands.registerCommand("postbox.delete", async (node?: SpaceNode | RequestNode) => {
       if (node instanceof SpaceNode) {
-        for (const request of store.requestsIn(node.spaceId)) {
-          RequestPanel.close(request.id);
+        const requests = store.requestsIn(node.spaceId);
+        if (await deleteSpace(store, node.spaceId)) {
+          requests.forEach((request) => RequestPanel.close(request.id));
         }
-        await deleteSpace(store, node.spaceId);
       } else if (node instanceof RequestNode) {
         if (await deleteRequest(store, node.requestId)) {
           RequestPanel.close(node.requestId);
@@ -132,15 +117,23 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       exportSpaces(store, node?.spaceId)
     ),
     vscode.commands.registerCommand("postbox.import", () => importSpaces(store)),
-    vscode.commands.registerCommand("postbox.refresh", () => store.load()),
+    vscode.commands.registerCommand("postbox.refresh", load),
 
     new vscode.Disposable(() => VariablesPanel.close())
   );
 
-  // Not awaited: the sidebar must work while the welcome waits for an answer.
-  void welcomeOnce(context, store, openRequest).catch((err: unknown) =>
-    vscode.window.showErrorMessage(`Postbox: ${err instanceof Error ? err.message : String(err)}`)
-  );
+  try {
+    store.removeOldDrafts();
+  } catch (err) {
+    void showFailure("couldn't remove an old copy of what you saved.", err);
+  }
+
+  if (loaded) {
+    // Not awaited: the sidebar must work while the welcome waits for an answer.
+    void welcomeOnce(context, store, open).catch((err: unknown) =>
+      showFailure("couldn't create your first space.", err)
+    );
+  }
 }
 
 export function deactivate(): void {

@@ -3,8 +3,14 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildExport, parseImport, secretsNeedingValues, uniqueName } from "../src/core/portability";
-import { emptyAuth, emptyBody, type Workspace } from "../src/core/types";
+import {
+  buildExport,
+  parseImport,
+  requestsWithTypedCredentials,
+  secretsNeedingValues,
+  uniqueName,
+} from "../src/core/portability";
+import { emptyAuth, emptyBody, type RequestDef, type Workspace } from "../src/core/types";
 
 function workspace(): Workspace {
   return {
@@ -33,6 +39,61 @@ test("a secret's value never reaches the export", () => {
   assert.deepEqual(file.spaces[0].variables, [{ key: "token", value: "", secret: true }]);
 });
 
+test("a typed credential never reaches the export, not even one of another auth kind", () => {
+  const typed = workspace();
+  typed.requests[0].auth = {
+    kind: "none",
+    token: "typed-token",
+    username: "typed-user",
+    password: "typed-password",
+    headerName: "X-Key",
+  };
+  typed.requests[0].headers = [
+    { key: "authorization", value: "Bearer typed-header", enabled: false },
+    { key: "Proxy-Authorization", value: "Basic typed-proxy", enabled: true },
+    { key: "Cookie", value: "session=typed-cookie", enabled: true },
+    { key: "X-API-Key", value: "typed-key", enabled: true },
+  ];
+  const file = buildExport(typed, "2026-08-07T00:00:00Z");
+  assert.equal(JSON.stringify(file).includes("typed-"), false);
+  assert.deepEqual(requestsWithTypedCredentials(typed), ["List users"]);
+  assert.deepEqual(requestsWithTypedCredentials(workspace()), []);
+
+  typed.requests[0].auth = emptyAuth();
+  assert.deepEqual(requestsWithTypedCredentials(typed), ["List users"]);
+});
+
+test("a variable does not hide what is typed beside it", () => {
+  const exported = (change: Partial<RequestDef>): RequestDef => {
+    const file = workspace();
+    Object.assign(file.requests[0], { auth: emptyAuth() }, change);
+    return buildExport(file, "2026-08-07T00:00:00Z").spaces[0].requests[0] as RequestDef;
+  };
+  const header = (key: string, value: string): string =>
+    exported({ headers: [{ key, value, enabled: true }] }).headers[0].value;
+
+  for (const typed of ["{{prefix}}typed", "typed {{suffix}}", "typed={{suffix}}"]) {
+    const { token, username, password } = exported({
+      auth: { ...emptyAuth(), token: typed, username: typed, password: typed },
+    }).auth;
+    assert.deepEqual([token, username, password], ["", "", ""], typed);
+    assert.equal(header("X-API-Key", typed), "", typed);
+  }
+  assert.equal(header("Authorization", "Bearer {{prefix}}typed"), "");
+  assert.equal(header("Authorization", "typed "), "");
+  assert.equal(header("Cookie", "session=typed; theme={{theme}}"), "");
+  assert.equal(header("Cookie", "session=dHlwZWQ="), "");
+
+  for (const [key, harmless] of [
+    ["Authorization", "Bearer {{ token }}"],
+    ["Cookie", "connect.sid={{sid}}; theme={{theme}}"],
+    ["X-API-Key", "{{id}}.{{key}}"],
+    ["Accept", "application/json"],
+  ]) {
+    assert.equal(header(key, harmless), harmless);
+  }
+});
+
 test("plain variables and request definitions survive the round trip", () => {
   const file = buildExport(workspace(), "2026-08-07T00:00:00Z");
   const parsed = parseImport(JSON.parse(JSON.stringify(file)));
@@ -41,6 +102,7 @@ test("plain variables and request definitions survive the round trip", () => {
   assert.deepEqual(parsed.globals, [{ key: "ua", value: "postbox", secret: false }]);
   assert.equal(parsed.spaces[0].requests[0].url, "{{base}}/users");
   assert.equal(parsed.spaces[0].requests[0].auth.kind, "bearer");
+  assert.equal(parsed.spaces[0].requests[0].auth.token, "{{token}}");
   assert.equal(parsed.spaces[0].requests[0].params[0].key, "page");
 });
 

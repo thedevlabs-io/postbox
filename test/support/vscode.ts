@@ -7,13 +7,18 @@ import type { ExtensionContext } from "vscode";
 
 export class Disposable {
   constructor(readonly dispose: () => unknown) {}
+
+  static from(...all: { dispose(): unknown }[]): Disposable {
+    return new Disposable(() => all.forEach((one) => one.dispose()));
+  }
 }
 
 export class EventEmitter<T> {
   private readonly listeners: ((event: T) => unknown)[] = [];
 
-  readonly event = (listener: (event: T) => unknown): void => {
+  readonly event = (listener: (event: T) => unknown): Disposable => {
     this.listeners.push(listener);
+    return new Disposable(() => this.listeners.splice(this.listeners.indexOf(listener), 1));
   };
 
   fire(event: T): void {
@@ -31,6 +36,13 @@ export class Uri {
   static joinPath(base: Uri, ...parts: string[]): Uri {
     return new Uri(join(base.fsPath, ...parts));
   }
+}
+
+export class RelativePattern {
+  constructor(
+    readonly folder: Uri,
+    readonly pattern: string
+  ) {}
 }
 
 export class TreeItem {
@@ -62,23 +74,41 @@ export interface Message {
 
 export class WebviewTab {
   readonly posted: Message[] = [];
+  private readonly sent = new EventEmitter<Message>();
   private readonly received = new EventEmitter<Message>();
   private readonly closed = new EventEmitter<void>();
 
-  readonly webview = {
+  private isClosed = false;
+  private readonly page = {
     html: "",
-    postMessage: (message: Message): number => this.posted.push(message),
+    postMessage: (message: Message): void => {
+      this.posted.push(message);
+      this.sent.fire(message);
+    },
     onDidReceiveMessage: this.received.event,
   };
   readonly onDidDispose = this.closed.event;
 
   constructor(public title: string) {}
 
+  get webview() {
+    if (this.isClosed) {
+      throw new Error("Webview is disposed");
+    }
+    return this.page;
+  }
+
   reveal(): void {}
 
   dispose(): void {
+    this.isClosed = true;
     tabs.splice(tabs.indexOf(this), 1);
     this.closed.fire();
+  }
+
+  /** The next message from the extension to the page in the tab. */
+  next(): Promise<Message> {
+    return new Promise((resolve) => this.sent.event(resolve));
   }
 
   /** A message from the page in the tab to the extension. */
@@ -96,6 +126,7 @@ export function nextTab(): Promise<WebviewTab> {
 
 interface TreeProvider {
   getChildren(node?: unknown): TreeItem[];
+  onDidChangeTreeData: EventEmitter<void>["event"];
 }
 
 export const trees = new Map<string, TreeProvider>();
@@ -104,9 +135,15 @@ export const window = {
   showInformationMessage: ask,
   showWarningMessage: ask,
   showErrorMessage: ask,
+  showTextDocument: (uri: Uri) => ask(uri.fsPath),
+  setStatusBarMessage: () => undefined,
   showInputBox: (options: { title: string }) => ask(options.title),
   showQuickPick: (_items: unknown, options: { title: string }) => ask(options.title),
-  registerTreeDataProvider: (id: string, provider: TreeProvider) => trees.set(id, provider),
+  showSaveDialog: (options: { title: string }) => ask(options.title),
+  registerTreeDataProvider: (id: string, provider: TreeProvider): Disposable => {
+    trees.set(id, provider);
+    return new Disposable(() => undefined);
+  },
   createWebviewPanel: (_type: string, title: string): WebviewTab => {
     const tab = new WebviewTab(title);
     tabs.push(tab);
@@ -122,30 +159,62 @@ type Command = (...args: unknown[]) => unknown;
 const registered = new Map<string, Command>();
 
 export const commands = {
-  registerCommand: (id: string, command: Command) => registered.set(id, command),
+  registerCommand: (id: string, command: Command): Disposable => {
+    registered.set(id, command);
+    return new Disposable(() => undefined);
+  },
   executeCommand: (id: string, ...args: unknown[]) =>
     Promise.resolve(registered.get(id)?.(...args)),
 };
 
+interface Watcher {
+  file: string;
+  changed: EventEmitter<void>;
+}
+
+const watchers: Watcher[] = [];
+
+/** What VS Code tells every window when one of them, or another program, writes a file. */
+export function fileChanged(file: string): void {
+  watchers.filter((watcher) => watcher.file === file).forEach((watcher) => watcher.changed.fire());
+}
+
+/** What a person has set. Everything else has its default. */
+export const settings = new Map<string, unknown>();
+
 export const workspace = {
+  createFileSystemWatcher: ({ folder, pattern }: RelativePattern) => {
+    const watcher = { file: join(folder.fsPath, pattern), changed: new EventEmitter<void>() };
+    watchers.push(watcher);
+    const { event } = watcher.changed;
+    return { onDidCreate: event, onDidChange: event, onDidDelete: event, dispose: () => undefined };
+  },
   fs: {
     readFile: (uri: Uri) => files.readFile(uri.fsPath),
     writeFile: (uri: Uri, content: Uint8Array) => files.writeFile(uri.fsPath, content),
     createDirectory: (uri: Uri) => files.mkdir(uri.fsPath, { recursive: true }),
   },
-  getConfiguration: () => ({ get: <T>(_key: string, fallback: T): T => fallback }),
+  getConfiguration: () => ({
+    get: <T>(key: string, fallback: T): T => (settings.has(key) ? (settings.get(key) as T) : fallback),
+  }),
 };
 
 /** One install of the extension. Windows that share the folder share the saved requests. */
 export function install(folder: string): ExtensionContext {
   const secrets = new Map<string, string>();
+  const secretChanged = new EventEmitter<{ key: string }>();
   const state = new Map<string, unknown>();
   const context = {
     globalStorageUri: Uri.file(folder),
     secrets: {
       get: (key: string) => Promise.resolve(secrets.get(key)),
-      store: (key: string, value: string) => Promise.resolve(void secrets.set(key, value)),
-      delete: (key: string) => Promise.resolve(void secrets.delete(key)),
+      store: (key: string, value: string) => {
+        secrets.set(key, value);
+        return Promise.resolve(secretChanged.fire({ key }));
+      },
+      delete: (key: string) =>
+        Promise.resolve(secrets.delete(key) && secretChanged.fire({ key })),
+      onDidChange: secretChanged.event,
     },
     globalState: {
       get: (key: string) => state.get(key),

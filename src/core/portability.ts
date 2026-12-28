@@ -1,15 +1,17 @@
 // ABOUTME: Export and import of spaces, requests and variable *names* as a shareable JSON file.
-// ABOUTME: Secret values are never written out — the file is meant to be safe to commit.
+// ABOUTME: Secret values and typed credentials are never written out. The file is meant to be shared.
 
 import {
   emptyAuth,
   emptyBody,
   METHODS,
+  type KeyValue,
   type Method,
   type RequestDef,
   type Variable,
   type Workspace,
 } from "./types";
+import { withoutVariables } from "./vars";
 
 export const EXPORT_VERSION = 1;
 
@@ -30,6 +32,50 @@ function exportVariables(variables: Variable[]): Variable[] {
   return variables.map((v) => (v.secret ? { ...v, value: "" } : { ...v }));
 }
 
+const AUTH_SCHEME = /^\s*[\w-]+\s+(?=\S)/;
+const COOKIE_NAMES = /(^|;)[^;=]+=(?=[^;\s])/g;
+
+/** These headers are credentials by definition. The pattern is the part of the value that is none. */
+const CREDENTIAL_HEADERS = new Map<string, RegExp | string>([
+  ["authorization", AUTH_SCHEME],
+  ["proxy-authorization", AUTH_SCHEME],
+  ["cookie", COOKIE_NAMES],
+  ["x-api-key", ""],
+]);
+
+/** Whatever stands beside the {{variables}} of a credential, apart from separators, is a part of it. */
+const isTypedIn = (credential: string): boolean =>
+  /[^\s;,:.]/.test(withoutVariables(credential));
+
+const withoutTyped = (credential: string): string => (isTypedIn(credential) ? "" : credential);
+
+function isTypedHeader({ key, value }: KeyValue): boolean {
+  const harmless = CREDENTIAL_HEADERS.get(key.trim().toLowerCase());
+  return harmless !== undefined && isTypedIn(value.replace(harmless, ""));
+}
+
+function exportRequest(request: RequestDef): Omit<RequestDef, "id" | "spaceId"> {
+  const { id: _id, spaceId: _spaceId, ...rest } = request;
+  return {
+    ...rest,
+    headers: rest.headers.map((row) => (isTypedHeader(row) ? { ...row, value: "" } : row)),
+    // The tab keeps the fields of every auth kind, also of the ones that are not in use.
+    auth: {
+      ...rest.auth,
+      token: withoutTyped(rest.auth.token),
+      username: withoutTyped(rest.auth.username),
+      password: withoutTyped(rest.auth.password),
+    },
+  };
+}
+
+/** The names of the requests whose typed credentials an export leaves out. */
+export function requestsWithTypedCredentials(workspace: Workspace): string[] {
+  const hasTyped = ({ auth, headers }: RequestDef): boolean =>
+    [auth.token, auth.username, auth.password].some(isTypedIn) || headers.some(isTypedHeader);
+  return workspace.requests.filter(hasTyped).map((request) => request.name);
+}
+
 export function buildExport(workspace: Workspace, exportedAt: string): ExportFile {
   return {
     format: "postbox",
@@ -41,7 +87,7 @@ export function buildExport(workspace: Workspace, exportedAt: string): ExportFil
       variables: exportVariables(space.variables),
       requests: workspace.requests
         .filter((r) => r.spaceId === space.id)
-        .map(({ id: _id, spaceId: _spaceId, ...rest }) => rest),
+        .map(exportRequest),
     })),
   };
 }

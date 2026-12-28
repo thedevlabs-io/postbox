@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildPair, buildRequest } from "../src/core/request";
 import { emptyAuth, emptyBody, type RequestDef, type Variable } from "../src/core/types";
+import { splitUrl } from "../src/core/urlParams";
 
 const v = (key: string, value: string, secret = false): Variable => ({ key, value, secret });
 
@@ -50,6 +51,25 @@ test("blank keys are ignored rather than sent as empty params", () => {
     scope
   );
   assert.equal(built.url, "https://api.example/users");
+});
+
+test("an address that is pasted with an encoded query is not encoded again", () => {
+  const pasted = splitUrl("https://api.example/search?q=two%20words%26more&caf%C3%A9=1&off=100%&like=%da%");
+  const { url } = buildRequest(request({ url: pasted.base, params: pasted.params }), scope);
+  assert.equal(
+    url,
+    "https://api.example/search?q=two%20words%26more&caf%C3%A9=1&off=100%25&like=%25da%25"
+  );
+});
+
+test("the value of a variable is encoded whatever stands in it", () => {
+  const variables = { globals: [], space: [v("text", "%20 & more")] };
+  const url = "https://api.example/x?a=1#part";
+  const built = buildRequest(
+    request({ url, params: [{ key: "{{text}}", value: "%2F{{text}}", enabled: true }] }),
+    variables
+  );
+  assert.equal(built.url, "https://api.example/x?a=1&%2520+%26+more=%2F%2520+%26+more#part");
 });
 
 test("bearer auth resolves through a secret variable", () => {
@@ -151,8 +171,7 @@ test("a secret in a query param does not survive url encoding into the safe copy
     tricky
   );
   assert.ok(live.url.includes(encodeURIComponent("a+b/c=")));
-  assert.equal(safe.url.includes("a%2Bb"), false);
-  assert.ok(safe.url.includes("sig"));
+  assert.equal(safe.url, "https://api.example/x?sig={{sig}}");
   assert.equal(JSON.stringify(safe).includes("a+b/c="), false);
 });
 
@@ -168,6 +187,16 @@ test("a secret in a form body does not survive form encoding into the safe copy"
   );
   assert.equal(JSON.stringify(safe).includes("p%40ss"), false);
   assert.equal(JSON.stringify(safe).includes("p@ss word"), false);
+});
+
+test("a secret can stand for the host, and the safe copy shows its name", () => {
+  const hidden = { globals: [v("Host", "internal.example", true)], space: [v("base", "https://internal.example/v1", true)] };
+  const params = [{ key: "page", value: "1", enabled: true }];
+  const { live, safe, secretAddress } = buildPair(request({ params }), hidden);
+  assert.equal(live.url, "https://internal.example/v1/users?page=1");
+  assert.equal(safe.url, "{{base}}/users?page=1");
+  assert.equal(secretAddress, true);
+  assert.equal(buildPair(request({ url: "https://{{Host}}/x" }), hidden).safe.url, "https://{{Host}}/x");
 });
 
 test("basic auth is not reversible from the safe copy", () => {

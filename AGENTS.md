@@ -19,14 +19,22 @@ src/
   core/       pure logic, no vscode import — unit-tested from test/
     types.ts        the data model + empty-value constructors
     vars.ts         {{name}} substitution, scope precedence, secret masking
+    redact.ts       writes {{name}} for a secret in text that we did not write
+    urlParams.ts    the query of an address <-> the rows of the table, and how a row is sent
     request.ts      RequestDef + scope -> a concrete call (buildRequest/buildPair)
-    send.ts         performs a built request with a timeout
+    send.ts         performs a built request with a timeout, and follows redirects
+    redirect.ts     the next call of a redirect; no credential reaches another host
     codegen.ts      curl / fetch / axios rendering
     portability.ts  export/import, defensively parsed
     replay.ts       rebuilds a request from a recorded call
     naming.ts       names a request after its URL until someone names it
+    variableEdits.ts merges the edits of a Variables tab into what is saved by now
+    olderVersion.ts takes over what a window that still runs version 0.2.0 saves
   storage/
-    store.ts        workspace.json + history.json in globalStorage; secrets in SecretStorage
+    atomicFile.ts   one text file that is only replaced as a whole
+    sharedFile.ts   one JSON file that every window reads and writes, with a backup beside it
+    secrets.ts      the values of secret variables in SecretStorage, with a backup of each
+    store.ts        workspace.json + history.json in globalStorage
   ui/
     webview.ts            shared nonce/CSP/JSON embedding
     style.ts              shared stylesheet: tokens, controls, tables
@@ -39,7 +47,8 @@ src/
     variablesPanelHtml.ts its markup/styles/script
     historyView.ts        read-only view of one recorded call
     historyViewHtml.ts    its markup/styles/script
-  commands/     one file per group: spaces, variables, copy, portability, history, welcome
+    failure.ts            error messages; a damaged file opens from its message
+  commands/     one file per group: spaces, requestTabs, variables, copy, portability, history, welcome
   pipeline/
     run.ts        build -> send -> record redacted history -> hand response to the panel
   extension.ts    activation only: wires store, trees and commands together
@@ -60,12 +69,35 @@ be "simplified" into searching the finished request for secret values: percent
 encoding, form encoding and base64 (Basic auth) all hide the raw value from any
 such search, which is exactly how the first version leaked.
 
-Data we did not construct — response bodies and headers — is scrubbed with
-`redactSecrets`, which is why `secretValues` returns each secret's raw,
-percent-encoded and base64 forms.
+Data we did not construct (response bodies, headers and error messages) is
+scrubbed with `redactor`. A server can send a value back encoded for an address,
+for JSON or as base64, so `redact.ts` compares text and value without their
+encodings. It also finds the host of a secret address.
+
+A credential that was typed in without a variable is no secret value to the code,
+so `buildExport` leaves it out by its place: the Auth fields and the headers in
+`CREDENTIAL_HEADERS`.
 
 `store.setVariables` is the only writer of secret values, and it blanks them in
 the JSON it persists.
+
+### Windows that still run version 0.2.0
+
+Version 0.2.0 loads the file once and writes its whole memory over it with every
+key. A window that was open during the update goes on like that until it is
+reloaded, and it can also be opened after this version has saved.
+
+- What this version saved last is in `*.backup.json` too, which 0.2.0 does not
+  know. When 0.2.0 wrote the file, `takeOver` adds its edits to the backup.
+- An edit differs from what that window had before. `marks` and `held` in
+  `workspace.json` tell what it had, because 0.2.0 carries them along.
+- Only the line break at the end tells who wrote a file. Keep it.
+- Its Variables tab saves every secret of the scope as it was when the tab was
+  opened, and removes the value of a variable that was no secret then. So each
+  secret has a backup in the keychain too, with the marks of its former values.
+
+`olderVersion.ts`, `marks`, `held` and the backups of the secrets can go once
+nobody runs 0.2.0 any more.
 
 ## Conventions specific to this repo
 
@@ -75,7 +107,10 @@ the JSON it persists.
   No narration of what the next line does.
 - `npm run lint` (type-aware ESLint) and `npm test` must pass;
   `vscode:prepublish` runs both before building.
-- `dist/extension.js` is the shipped artifact; rebuild before packaging.
+- `dist/extension.js` is the shipped artifact; rebuild before packaging. **F5**
+  launches an Extension Development Host, `npm run package` writes the `.vsix`.
+- The repo is private. The README and the links in `package.json` are the public
+  Marketplace page, so they point to pages that everybody can open.
 
 ## User Preference
 
