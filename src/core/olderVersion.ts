@@ -6,7 +6,7 @@ import type { HistoryEntry, Marks, RequestDef, Space, Variable, Workspace } from
 
 const GLOBALS = "global";
 
-function markOf(content: unknown): string {
+export function markOf(content: unknown): string {
   return createHash("sha256").update(JSON.stringify(content)).digest("base64url").slice(0, 12);
 }
 

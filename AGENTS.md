@@ -31,8 +31,10 @@ src/
     variableEdits.ts merges the edits of a Variables tab into what is saved by now
     olderVersion.ts takes over what a window that still runs version 0.2.0 saves
   storage/
+    atomicFile.ts   one text file that is only replaced as a whole
     sharedFile.ts   one JSON file that every window reads and writes, with a backup beside it
-    store.ts        workspace.json + history.json in globalStorage; secrets in SecretStorage
+    secrets.ts      the values of secret variables in SecretStorage, with a backup of each
+    store.ts        workspace.json + history.json in globalStorage
   ui/
     webview.ts            shared nonce/CSP/JSON embedding
     style.ts              shared stylesheet: tokens, controls, tables
@@ -90,8 +92,12 @@ reloaded, and it can also be opened after this version has saved.
 - An edit differs from what that window had before. `marks` and `held` in
   `workspace.json` tell what it had, because 0.2.0 carries them along.
 - Only the line break at the end tells who wrote a file. Keep it.
+- Its Variables tab saves every secret of the scope as it was when the tab was
+  opened, and removes the value of a variable that was no secret then. So each
+  secret has a backup in the keychain too, with the marks of its former values.
 
-`olderVersion.ts`, `marks` and `held` can go once nobody runs 0.2.0 any more.
+`olderVersion.ts`, `marks`, `held` and the backups of the secrets can go once
+nobody runs 0.2.0 any more.
 
 ## Conventions specific to this repo
 

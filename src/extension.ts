@@ -122,6 +122,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     new vscode.Disposable(() => VariablesPanel.close())
   );
 
+  try {
+    store.removeOldDrafts();
+  } catch (err) {
+    void showFailure("couldn't remove an old copy of what you saved.", err);
+  }
+
   if (loaded) {
     // Not awaited: the sidebar must work while the welcome waits for an answer.
     void welcomeOnce(context, store, open).catch((err: unknown) =>

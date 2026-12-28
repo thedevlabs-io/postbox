@@ -4,7 +4,18 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { lstat, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  symlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionContext } from "vscode";
@@ -153,14 +164,47 @@ test("a save that breaks off leaves the last saved file whole", async (t) => {
   assert.deepEqual((await saved()).spaces.map((space) => space.name), ["Billing"]);
 });
 
-test("a file that another program holds for a moment is saved all the same", async (t) => {
-  const locked = Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" });
-  const refuse = () => {
-    throw locked;
-  };
-  t.mock.method(fs, "renameSync", refuse, { times: 2 });
+test("a save puts new files in place, and writes into neither of the old ones", async () => {
+  const files = () =>
+    Promise.all(["workspace.json", "workspace.backup.json"].map(async (name) => (await lstat(file(name))).ino));
   await first.addSpace("Billing");
+  const before = await files();
+  await first.addSpace("Internal");
+  (await files()).forEach((now, i) => assert.notEqual(now, before[i]));
+});
+
+const locked = Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" });
+
+test("a file that another program holds for a moment is saved all the same", async (t) => {
+  const refused = new Set<string>();
+  const { renameSync } = fs;
+  t.mock.method(fs, "renameSync", (from: string, to: string) => {
+    if (!refused.has(to)) {
+      refused.add(to);
+      throw locked;
+    }
+    renameSync(from, to);
+  });
+  await first.addSpace("Billing");
+  assert.deepEqual([...refused], [file("workspace.json"), file("workspace.backup.json")]);
+  const backup = await readFile(file("workspace.backup.json"), "utf8");
+  assert.equal(await readFile(file("workspace.json"), "utf8"), backup);
+  assert.match(backup, /Billing/);
+});
+
+test("a backup that can't be put in place is told, and what was saved shows all the same", async (t) => {
+  const { renameSync } = fs;
+  t.mock.method(fs, "renameSync", (from: string, to: string) => {
+    if (to === file("workspace.backup.json")) {
+      throw locked;
+    }
+    renameSync(from, to);
+  });
+  const shown: number[] = [];
+  first.onDidChange(() => shown.push(first.spaces.length));
+  await assert.rejects(first.addSpace("Billing"), /EPERM/);
   assert.equal((await saved()).spaces.length, 1);
+  assert.deepEqual(shown, [1]);
 });
 
 test("a file that disappears comes back, whether a window is open or not", async () => {
@@ -172,6 +216,57 @@ test("a file that disappears comes back, whether a window is open or not", async
   await rm(file("workspace.json"));
   await new Store(context).load();
   assert.deepEqual((await saved()).spaces.map((space) => space.name), ["Billing", "Internal"]);
+});
+
+test("a save that comes too late leaves no draft behind", async () => {
+  const space = await first.addSpace("Billing");
+  const { id } = await first.addRequest(space.id, "Untitled");
+  await second.load();
+  const type = (window: Store, url: string) => window.updateRequest(id, (now) => ({ ...now, url }));
+  await Promise.all([type(first, "/first"), type(second, "/second")]);
+  assert.deepEqual((await readdir(folder)).sort(), ["workspace.backup.json", "workspace.json"]);
+});
+
+test("the drafts that a crash left behind go after a day, and nothing else does", async () => {
+  await first.addSpace("Billing");
+  await mkdir(file("synced"));
+  await rename(file("workspace.json"), file("synced/requests.json"));
+  await symlink("synced/requests.json", file("workspace.json"));
+  const ending = (id: number) => `.postbox-${id}f8fad5b-d9cb-469f-a165-70867728950e.tmp`;
+  const twoDaysAgo = Date.now() / 1000 - 2 * 24 * 60 * 60;
+  const add = async (name: string) => {
+    await writeFile(file(name), "typed keys");
+    await utimes(file(name), twoDaysAgo, twoDaysAgo);
+  };
+  const drafts = ["synced/requests.json", "workspace.backup.json", "history.json", "history.backup.json"];
+  await Promise.all(drafts.map((name) => add(name + ending(1))));
+  const others = [
+    "synced/requests.json.tmp",
+    `synced/requests.json${ending(1)}.txt`,
+    `synced/my-requests.json${ending(1)}`,
+    `synced/workspace.json${ending(1)}`,
+    `synced/settings.json${ending(1)}`,
+    `history.json${ending(1).replace("postbox-", "")}`,
+  ];
+  await Promise.all(others.map(add));
+  const inUse = `synced/requests.json${ending(2)}`;
+  await writeFile(file(inUse), "a window saves right now");
+  await mkdir(file(`history.json${ending(3)}`));
+  await utimes(file(`history.json${ending(3)}`), twoDaysAgo, twoDaysAgo);
+
+  new Store(context).removeOldDrafts();
+  assert.deepEqual(
+    (await readdir(folder, { recursive: true })).sort(),
+    [
+      ...others,
+      inUse,
+      `history.json${ending(3)}`,
+      "synced",
+      "synced/requests.json",
+      "workspace.backup.json",
+      "workspace.json",
+    ].sort()
+  );
 });
 
 test("a file that is a link stays one, and the save lands behind it", async () => {
@@ -189,6 +284,7 @@ test("a link into a folder that is not there does not stop the extension", async
   await symlink("not-connected/workspace.json", file("workspace.json"));
   const later = new Store(context);
   await later.load();
+  later.removeOldDrafts();
   assert.deepEqual(later.spaces, []);
 });
 
@@ -201,9 +297,9 @@ test("variables of a space that another window deleted leave no secret behind", 
   assert.equal(await context.secrets.get(`postbox.secret.${space.id}.token`), undefined);
 });
 
-test("an import keeps the value of a secret that is already there", async () => {
+test("an import adds globals, and keeps the value of a secret that is already there", async () => {
   const token = { key: "token", value: "s3cret", secret: true };
   await first.setVariables(GLOBAL_SCOPE, () => [token]);
-  await first.importSpaces([], [{ ...token, value: "" }]);
-  assert.deepEqual(await first.withSecrets(GLOBAL_SCOPE), [token]);
+  await first.importSpaces([], [{ ...token, value: "" }, plain("page", "1")]);
+  assert.deepEqual(await first.withSecrets(GLOBAL_SCOPE), [token, plain("page", "1")]);
 });

@@ -132,6 +132,8 @@ function secretOf(key: string, value: string): Secret {
     key,
     forms: [
       value,
+      // `fetch` reads headers and the status text byte by byte.
+      Buffer.from(value).toString("latin1"),
       encodeURIComponent(value),
       new URLSearchParams([["", value]]).toString().slice(1),
       JSON.stringify(value).slice(1, -1),

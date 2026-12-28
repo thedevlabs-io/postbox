@@ -15,18 +15,15 @@ import {
 } from "../core/types";
 import { stamp, takeOver, takeOverHistory } from "../core/olderVersion";
 import type { Scope } from "../core/vars";
+import { Secrets } from "./secrets";
 import { SharedFile } from "./sharedFile";
 
-const SECRET_PREFIX = "postbox.secret.";
 export const GLOBAL_SCOPE = "global";
-
-function secretKey(scopeId: string, key: string): string {
-  return `${SECRET_PREFIX}${scopeId}.${key}`;
-}
 
 export class Store {
   private readonly workspace: SharedFile<Workspace>;
   private readonly history: SharedFile<HistoryEntry[]>;
+  private readonly secrets: Secrets;
   private counter = 0;
 
   private readonly changed = new vscode.EventEmitter<void>();
@@ -37,6 +34,7 @@ export class Store {
   readonly onDidChangeElsewhere = this.requestsChangedElsewhere.event;
 
   constructor(private readonly context: vscode.ExtensionContext) {
+    this.secrets = new Secrets(context.secrets);
     const folder = context.globalStorageUri;
     this.workspace = new SharedFile(folder, "workspace", {
       revive: (saved): Workspace => ({
@@ -68,6 +66,11 @@ export class Store {
     } finally {
       await this.history.restore();
     }
+  }
+
+  removeOldDrafts(): void {
+    this.workspace.removeOldDrafts();
+    this.history.removeOldDrafts();
   }
 
   follow(onFailure: (err: unknown) => void): vscode.Disposable {
@@ -201,29 +204,20 @@ export class Store {
     });
   }
 
-  /**
-   * Secret values are written to SecretStorage and blanked in what is returned, so
-   * the file on disk never holds one.
-   */
+  /** Secret values are blanked in what is returned, so the file on disk never holds one. */
   private async storeSecrets(scopeId: string, variables: Variable[]): Promise<Variable[]> {
     for (const old of this.variablesIn(scopeId)) {
       if (old.secret && !variables.some((v) => v.key === old.key && v.secret)) {
-        await this.context.secrets.delete(secretKey(scopeId, old.key));
+        await this.secrets.remove(scopeId, old.key);
       }
     }
     const stored: Variable[] = [];
     for (const variable of variables) {
       if (variable.secret) {
-        // An emptied secret must be revoked, not left behind for withSecrets to
-        // keep handing back to every request.
-        if (variable.value === "") {
-          await this.context.secrets.delete(secretKey(scopeId, variable.key));
-        } else {
-          await this.context.secrets.store(secretKey(scopeId, variable.key), variable.value);
-        }
+        await this.secrets.save(scopeId, variable.key, variable.value);
         stored.push({ ...variable, value: "" });
       } else {
-        await this.context.secrets.delete(secretKey(scopeId, variable.key));
+        await this.secrets.remove(scopeId, variable.key);
         stored.push({ ...variable });
       }
     }
@@ -236,7 +230,7 @@ export class Store {
     for (const variable of this.variablesIn(scopeId)) {
       filled.push(
         variable.secret
-          ? { ...variable, value: (await this.context.secrets.get(secretKey(scopeId, variable.key))) ?? "" }
+          ? { ...variable, value: await this.secrets.read(scopeId, variable.key) }
           : { ...variable }
       );
     }

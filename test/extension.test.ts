@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import fs from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer as createRawServer, type AddressInfo } from "node:net";
+import { mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate as allPromises } from "node:timers/promises";
@@ -92,6 +92,22 @@ test("the welcome shows once, and never to someone with saved requests", async (
   assert.deepEqual(shown, []);
 });
 
+test("a draft that a crash left behind goes with the start, or its name is told", async (t) => {
+  const draft = join(folder, "workspace.json.postbox-0f8fad5b-d9cb-469f-a165-70867728950e.tmp");
+  await writeFile(draft, "typed keys");
+  await utimes(draft, 0, 0);
+  const refused = t.mock.method(fs, "rmSync", (path: string) => {
+    throw new Error(`EACCES: permission denied, unlink '${path}'`);
+  });
+  await activate(context);
+  assert.ok(shown.some((text) => text.includes("couldn't remove an old copy") && text.includes(draft)));
+  assert.ok(shown.includes("Welcome to Postbox"));
+
+  refused.mock.restore();
+  await activate(context);
+  await assert.rejects(readFile(draft), /ENOENT/);
+});
+
 test("a new request without a space creates the space first", async () => {
   await activate(context);
   answers.push("Billing");
@@ -131,7 +147,8 @@ test("one save takes along every key that was typed until its turn", async (t) =
   }
   await settled();
   assert.equal((await saved()).requests[0].url, typed);
-  assert.equal(saves.mock.callCount(), 1);
+  const ofTheFile = saves.mock.calls.filter((call) => call.arguments[1] === workspaceFile());
+  assert.equal(ofTheFile.length, 1);
 });
 
 test("an open tab follows what another window saves, and closes when it deletes the request", async () => {
@@ -280,6 +297,8 @@ test("the Variables tab can save what was typed before it shows another space", 
   assert.equal(tab.title, "Variables — Global");
   tab.send({ type: "switch", scopeId: spaceId });
   assert.equal(tab.title, "Variables — Billing");
+  await allPromises();
+  assert.ok(tab.webview.html.includes(`"scopeId":"${spaceId}"`));
 });
 
 test("the Variables tab of a deleted space keeps its rows", async () => {
@@ -380,8 +399,52 @@ test("the tab and the history say what a redirect left out", async (t) => {
   const notice = `The server redirected the call to ${location}. Not sent there: Authorization.`;
   assert.equal(((await answer).response as ResponseSummary).notice, notice);
   await settled();
-  const [entry] = JSON.parse(await readFile(join(folder, "history.json"), "utf8")) as HistoryEntry[];
-  assert.equal(entry.response?.notice, notice);
+  const history = async () =>
+    JSON.parse(await readFile(join(folder, "history.json"), "utf8")) as HistoryEntry[];
+  assert.equal((await history())[0].response?.notice, notice);
+
+  // With a secret address, the name of the new host can tell a part of it.
+  const base = { key: "base", value: url, secret: true };
+  await new Store(context).setVariables(GLOBAL_SCOPE, () => [base]);
+  await settled();
+  const second = answerIn(tab);
+  tab.send({ type: "send", request: { ...request, url: "{{base}}", auth } });
+  assert.equal(((await second).response as ResponseSummary).notice, notice);
+  await settled();
+  const [{ url: stored, response }] = await history();
+  assert.deepEqual([stored, response?.body, response?.notice], ["{{base}}", "done", undefined]);
+});
+
+test("a secret stays out of the history wherever a server repeats it", async (t) => {
+  const tab = await firstRun();
+  const [request] = (await saved()).requests;
+  const answer = [
+    "HTTP/1.1 401 No s3cret-token, no pässwörd",
+    "x-s3cret-token: pässwörd",
+    "content-length: 12",
+    "",
+    "s3cret-token",
+  ].join("\r\n");
+  const server = createRawServer((socket) => socket.once("data", () => socket.end(answer)));
+  await once(server.listen(0, "127.0.0.1"), "listening");
+  t.after(() => server.close());
+  await new Store(context).setVariables(GLOBAL_SCOPE, () => [
+    { key: "token", value: "s3cret-token", secret: true },
+    { key: "pw", value: "pässwörd", secret: true },
+  ]);
+  await settled();
+
+  const told = answerIn(tab);
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  tab.send({ type: "send", request: { ...request, url } });
+  await told;
+  await settled();
+  const [{ response }] = JSON.parse(
+    await readFile(join(folder, "history.json"), "utf8")
+  ) as HistoryEntry[];
+  assert.equal(response?.statusText, "No {{token}}, no {{pw}}");
+  assert.deepEqual(response?.headers[1], ["x-{{token}}", "{{pw}}"]);
+  assert.equal(response?.body, "{{token}}");
 });
 
 test("a failed save is told even when the Variables tab was closed right after it", async () => {

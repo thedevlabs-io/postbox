@@ -3,15 +3,16 @@
 
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import fs from "node:fs";
+import { copyFile, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { ExtensionContext } from "vscode";
 import type { HistoryEntry, RequestDef, Variable, Workspace } from "../src/core/types";
 import { SharedFile, UnreadableFile } from "../src/storage/sharedFile";
 import { GLOBAL_SCOPE, Store } from "../src/storage/store";
-import { OldWindow } from "./support/oldWindow";
-import { fileChanged, install } from "./support/vscode";
+import { OldVariablesTab, OldWindow } from "./support/oldWindow";
+import { fileChanged, install, workspace, type Uri } from "./support/vscode";
 
 let folder: string;
 let context: ExtensionContext;
@@ -41,6 +42,7 @@ const typeInOld = (old: OldWindow<Workspace>, id: string, url: string) =>
   });
 
 const plain = (key: string, value: string): Variable => ({ key, value, secret: false });
+const token = (value: string): Variable => ({ key: "token", value, secret: true });
 
 beforeEach(async () => {
   folder = await mkdtemp(join(tmpdir(), "postbox-test-"));
@@ -78,6 +80,9 @@ test("an old window takes nothing away, also when no other window is open", asyn
   const [space] = (await saved()).spaces;
   assert.equal(space.name, "Invoicing");
   assert.deepEqual(space.variables, [...variables, plain("page", "1")]);
+
+  await old.save(({ spaces }) => (spaces[0].name = "Renamed there"));
+  assert.deepEqual((await open()).spaces.map(({ name }) => name), ["Renamed there"]);
 });
 
 test("nothing is written back while someone types in the old window", async (t) => {
@@ -103,6 +108,13 @@ test("nothing is written back while someone types in the old window", async (t) 
   t.mock.timers.tick(1);
   await shared.read();
   assert.deepEqual(await onDisk(), ["here", "there"]);
+
+  const { ino } = await stat(file("list.json"));
+  fileChanged(file("list.json"));
+  await shared.read();
+  t.mock.timers.tick(1000);
+  await shared.read();
+  assert.equal((await stat(file("list.json"))).ino, ino);
 });
 
 test("a file that another computer saved counts as it is", async () => {
@@ -196,6 +208,42 @@ test("the calls of both windows stay, until someone clears the history", async (
   assert.deepEqual(await ids(), []);
 });
 
+test("a crash at any step of a save leaves everything that was saved before it", async (t) => {
+  const old = await openOld();
+  const store = await open();
+  const { writeFile: write } = workspace.fs;
+  const { renameSync: swap } = fs;
+  const steps: string[] = [];
+  let left = 0;
+  const step = (name: string): void => {
+    steps.push(name);
+    assert.ok(left-- > 0, "the window died");
+  };
+  t.mock.method(workspace.fs, "writeFile", async (uri: Uri, content: Uint8Array) => {
+    await write(uri, content.slice(0, 20));
+    step("write");
+    await write(uri, content);
+  });
+  t.mock.method(fs, "renameSync", (from: string, to: string) => {
+    step(`swap ${basename(to)}`);
+    swap(from, to);
+  });
+  for (let crash = 0; crash < 4; crash++) {
+    left = Infinity;
+    await store.load();
+    await type(store, "orders", `/saved/${crash}`);
+    left = crash;
+    steps.length = 0;
+    await assert.rejects(type(store, "orders", "/last key"), /died/);
+    await typeInOld(old, "users", `/typed-there/${crash}`);
+    left = Infinity;
+    const [users, orders] = await requests();
+    assert.equal(users, `users /typed-there/${crash}`);
+    assert.ok([`orders /saved/${crash}`, "orders /last key"].includes(orders), orders);
+  }
+  assert.deepEqual(steps.slice(0, 3), ["write", "write", "swap workspace.json"]);
+});
+
 test("a backup that can't be read is reported, because an old window has written over the rest", async () => {
   const old = await openOld();
   await (await open()).addSpace("Internal");
@@ -207,11 +255,96 @@ test("a backup that can't be read is reported, because an old window has written
   );
 });
 
-test("a secret that only this version knows survives a save of the same variables", async () => {
-  const old = await openOld();
+/** What a window that opens now shows, after this version and then an old Variables tab have saved. */
+const withAnOldTab: { what: string; before: Variable; here: Variable[]; there?: Variable; now: Variable }[] = [
+  {
+    what: "a plain variable that becomes a secret keeps its value",
+    before: plain("token", "v1"),
+    here: [token("v1")],
+    now: token("v1"),
+  },
+  {
+    what: "a secret with a new value does not go back to an old one",
+    before: token("v1"),
+    here: [token("v2"), token("v3")],
+    now: token("v3"),
+  },
+  {
+    what: "a secret that is emptied stays empty",
+    before: token("v1"),
+    here: [token("")],
+    now: token(""),
+  },
+  {
+    what: "a blank secret that is filled in stays filled in",
+    before: token(""),
+    here: [token("v1")],
+    now: token("v1"),
+  },
+  {
+    what: "a new value that is typed in the old tab counts",
+    before: token("v1"),
+    here: [token("v2")],
+    there: token("v3"),
+    now: token("v3"),
+  },
+  {
+    what: "a secret that is emptied in the old tab is empty",
+    before: token("v1"),
+    here: [token("v1")],
+    there: token(""),
+    now: token(""),
+  },
+];
+for (const { what, before, here, there = before, now } of withAnOldTab) {
+  test(`beside an old Variables tab, ${what}`, async () => {
+    const old = await openOld();
+    await (await OldVariablesTab.open(old, context.secrets)).save(() => [before]);
+    const tab = await OldVariablesTab.open(old, context.secrets);
+    const store = await open();
+    for (const variable of here) {
+      await store.setVariables(GLOBAL_SCOPE, () => [variable]);
+    }
+    await tab.save(() => [there, plain("page", "1")]);
+    const variables = await (await open()).withSecrets(GLOBAL_SCOPE);
+    assert.deepEqual(variables, [now, plain("page", "1")]);
+  });
+}
+
+test("a save writes no secret again that is as it was", async () => {
   const store = await open();
-  const token = { key: "token", value: "s3cret", secret: true };
-  await store.setVariables(GLOBAL_SCOPE, () => [token]);
-  await old.save(({ globals }) => globals.push(plain("page", "1")));
-  assert.deepEqual(await (await open()).withSecrets(GLOBAL_SCOPE), [token, plain("page", "1")]);
+  const other = { key: "other", value: "s3cret", secret: true };
+  await store.setVariables(GLOBAL_SCOPE, () => [token("v1"), other]);
+  const changed = new Set<string>();
+  context.secrets.onDidChange(({ key }) => changed.add(key));
+  await store.setVariables(GLOBAL_SCOPE, () => [token("v2"), other]);
+  assert.deepEqual([...changed], ["postbox.secret-backup.global.token", "postbox.secret.global.token"]);
+});
+
+test("a value from an old window is kept like one from here", async () => {
+  const store = await open();
+  await store.setVariables(GLOBAL_SCOPE, () => [token("v1")]);
+  const tab = await OldVariablesTab.open(await openOld(), context.secrets);
+  const forgotten = await OldVariablesTab.open(await openOld(), context.secrets);
+  await tab.save(() => [token("v2")]);
+  await store.load();
+  await store.setVariables(GLOBAL_SCOPE, (saved) => [...saved, plain("page", "1")]);
+  await forgotten.save((rows) => rows);
+  const variables = await (await open()).withSecrets(GLOBAL_SCOPE);
+  assert.deepEqual(variables, [token("v2"), plain("page", "1")]);
+});
+
+test("a secret that is emptied or removed leaves no value in the keychain", async () => {
+  const names = ["postbox.secret.global.token", "postbox.secret-backup.global.token"];
+  const store = await open();
+  const inKeychainAfter = async (...variables: Variable[]) => {
+    await store.setVariables(GLOBAL_SCOPE, () => variables);
+    return JSON.stringify(await Promise.all(names.map((name) => context.secrets.get(name))));
+  };
+  assert.match(await inKeychainAfter(token("s3cret")), /s3cret.*s3cret/);
+  assert.doesNotMatch(await inKeychainAfter(token("")), /s3cret/);
+  await inKeychainAfter(token("s3cret"));
+  assert.equal(await inKeychainAfter(), "[null,null]");
+  await inKeychainAfter(token("s3cret"));
+  assert.equal(await inKeychainAfter(plain("token", "1")), "[null,null]");
 });
