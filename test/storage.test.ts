@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionContext } from "vscode";
@@ -172,4 +172,22 @@ test("a file that disappears comes back, whether a window is open or not", async
   await rm(file("workspace.json"));
   await new Store(context).load();
   assert.deepEqual((await saved()).spaces.map((space) => space.name), ["Billing", "Internal"]);
+});
+
+test("a file that is a link stays one, and the save lands behind it", async () => {
+  await first.addSpace("Billing");
+  await rename(file("workspace.json"), file("synced.json"));
+  await symlink("synced.json", file("workspace.json"));
+  const later = new Store(context);
+  await later.load();
+  await later.addSpace("Internal");
+  assert.ok((await lstat(file("workspace.json"))).isSymbolicLink());
+  assert.match(await readFile(file("synced.json"), "utf8"), /Internal/);
+});
+
+test("a link into a folder that is not there does not stop the extension", async () => {
+  await symlink("not-connected/workspace.json", file("workspace.json"));
+  const later = new Store(context);
+  await later.load();
+  assert.deepEqual(later.spaces, []);
 });

@@ -2,8 +2,8 @@
 // ABOUTME: Each change starts from what is on disk, and a file that can't be read is never written over.
 
 import { randomUUID } from "node:crypto";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
-import { basename, dirname } from "node:path";
+import { lstatSync, readFileSync, readlinkSync, renameSync, writeFileSync } from "node:fs";
+import { basename, dirname, resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import * as vscode from "vscode";
 
@@ -29,6 +29,12 @@ function readText(uri: vscode.Uri): string | undefined {
     }
     throw err;
   }
+}
+
+/** A link, for example into a synced folder, has to stay a link. So the file behind it is replaced. */
+function behindLink(path: string): string {
+  const isLink = lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink();
+  return isLink ? behindLink(resolve(dirname(path), readlinkSync(path))) : path;
 }
 
 /**
@@ -94,7 +100,7 @@ export class SharedFile<T> {
     name: string,
     private readonly format: Format<T>
   ) {
-    const path = vscode.Uri.joinPath(folder, `${name}.json`).fsPath;
+    const path = behindLink(vscode.Uri.joinPath(folder, `${name}.json`).fsPath);
     this.uri = vscode.Uri.file(path);
     this.draft = vscode.Uri.file(`${path}.${randomUUID()}.tmp`);
     this.backup = vscode.Uri.joinPath(folder, `${name}.backup.json`);
