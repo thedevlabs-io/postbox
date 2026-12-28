@@ -82,7 +82,10 @@ the JSON it persists.
   No narration of what the next line does.
 - `npm run lint` (type-aware ESLint) and `npm test` must pass;
   `vscode:prepublish` runs both before building.
-- `dist/extension.js` is the shipped artifact; rebuild before packaging.
+- `dist/extension.js` is the shipped artifact; rebuild before packaging. **F5**
+  launches an Extension Development Host, `npm run package` writes the `.vsix`.
+- The repo is private. The README and the links in `package.json` are the public
+  Marketplace page, so they point to pages that everybody can open.
 
 ## User Preference
 

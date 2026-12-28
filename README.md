@@ -1,7 +1,5 @@
 # Postbox
 
-<img src="media/icon.png" width="96" align="right" alt="Postbox logo" />
-
 An API client that lives in your editor. Group requests into **spaces**, share
 values with **variables**, keep a **history** of every call, and export the
 whole thing as JSON **without your API keys riding along**.
@@ -119,24 +117,9 @@ accident.
 | `postbox.history.storeResponseBodies` | `true` | Keep response bodies in history |
 | `postbox.request.timeoutMs` | `30000` | How long to wait for a response, in milliseconds |
 
-## Contributing
+## Help
 
-Bug reports and pull requests are welcome on
-[GitHub](https://github.com/thedevlabs-io/postbox/issues).
-
-```bash
-npm install
-npm run lint && npm test
-npm run build
-```
-
-Press **F5** in VS Code to launch an Extension Development Host. To build an
-installable package:
-
-```bash
-npm run package
-code --install-extension postbox-0.1.0.vsix
-```
+Found a bug, or miss something? [Write to us](https://www.thedevlabs.io/contact/).
 
 ## License
 
