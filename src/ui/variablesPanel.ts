@@ -34,13 +34,19 @@ export class VariablesPanel {
         const msg = raw as { type?: unknown; scopeId?: unknown; loaded?: unknown; variables?: unknown };
         if (msg.type === "save" && Array.isArray(msg.loaded) && Array.isArray(msg.variables)) {
           const { scopeId, variables } = msg;
+          const answer = (message: object): void => {
+            // The tab can be closed by now, and a closed tab throws.
+            if (VariablesPanel.panel === panel) {
+              void panel.webview.postMessage({ ...message, scopeId });
+            }
+          };
           host.save(String(scopeId), msg.loaded as Variable[], variables as Variable[]).then(
             () => {
-              void panel.webview.postMessage({ type: "saved", scopeId, variables });
+              answer({ type: "saved", variables });
               vscode.window.setStatusBarMessage("Postbox: variables saved", 2000);
             },
             (err: unknown) => {
-              void panel.webview.postMessage({ type: "unsaved", scopeId });
+              answer({ type: "unsaved" });
               void showFailure("couldn't save the variables.", err);
             }
           );

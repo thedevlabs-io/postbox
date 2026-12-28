@@ -1,8 +1,9 @@
-// ABOUTME: One JSON file in the global storage, shared by every open VS Code window.
+// ABOUTME: One JSON file in the global storage, shared by every open VS Code window, with a backup beside it.
 // ABOUTME: Each change starts from what is on disk, and a file that can't be read is never written over.
 
 import { randomUUID } from "node:crypto";
-import { readFileSync, renameSync } from "node:fs";
+import { lstatSync, readFileSync, readlinkSync, renameSync, writeFileSync } from "node:fs";
+import { basename, dirname, resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import * as vscode from "vscode";
 
@@ -30,6 +31,12 @@ function readText(uri: vscode.Uri): string | undefined {
   }
 }
 
+/** A link, for example into a synced folder, has to stay a link. So the file behind it is replaced. */
+function behindLink(path: string): string {
+  const isLink = lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink();
+  return isLink ? behindLink(resolve(dirname(path), readlinkSync(path))) : path;
+}
+
 /**
  * Windows refuses a rename while another program reads the file, and version 0.2.0
  * in another window writes in place. Both are over within milliseconds.
@@ -47,13 +54,38 @@ async function patiently<T>(work: () => T): Promise<T> {
 
 type Edit<T> = (saved: T, before: T) => T | Promise<T>;
 
+export interface Format<T> {
+  /** Turns parsed JSON into a value, and `undefined` into an empty one. */
+  revive(saved: unknown): T;
+  /** Adds what `takeOver` needs later. `saved` is what this save started from. */
+  stamp(next: T, saved: T): T;
+  /** Gets what was saved last, and what a window with version 0.2.0 has written over it. */
+  takeOver(mine: T, older: T): T;
+}
+
+/**
+ * Version 0.2.0 writes no line break at the end. It carries along every field that it
+ * does not know, so nothing inside the JSON could tell who wrote the file.
+ */
+const LAST_LINE_BREAK = "\n";
+
+/**
+ * An old window saves with every key, and it writes in place. If the file is replaced in the
+ * middle of that, the key ends up in the replaced one. So nothing is written back while it types.
+ */
+const QUIET_MS = 1000;
+
 export class SharedFile<T> {
   private readonly uri: vscode.Uri;
+  /** What was saved last. Version 0.2.0 does not know this file, so it can't write over it. */
+  private readonly backup: vscode.Uri;
   /** Each save is written here first. No two windows may share it. */
   private readonly draft: vscode.Uri;
   private current: T;
   /** The text behind `current`. Another text on disk means that another window saved. */
   private text: string | undefined;
+  /** `current` holds something that is not in the file. */
+  private isAhead = false;
   private queue: Promise<unknown> = Promise.resolve();
 
   private readonly changed = new vscode.EventEmitter<void>();
@@ -63,15 +95,16 @@ export class SharedFile<T> {
   /** Another window saved. The event holds what this window had until then. */
   readonly onDidChangeElsewhere = this.changedElsewhere.event;
 
-  /** `revive` turns parsed JSON into a value, and `undefined` into an empty one. */
   constructor(
-    private readonly folder: vscode.Uri,
-    private readonly name: string,
-    private readonly revive: (saved: unknown) => T
+    folder: vscode.Uri,
+    name: string,
+    private readonly format: Format<T>
   ) {
-    this.uri = vscode.Uri.joinPath(folder, name);
-    this.draft = vscode.Uri.joinPath(folder, `${name}.${randomUUID()}.tmp`);
-    this.current = revive(undefined);
+    const path = behindLink(vscode.Uri.joinPath(folder, `${name}.json`).fsPath);
+    this.uri = vscode.Uri.file(path);
+    this.draft = vscode.Uri.file(`${path}.${randomUUID()}.tmp`);
+    this.backup = vscode.Uri.joinPath(folder, `${name}.backup.json`);
+    this.current = format.revive(undefined);
   }
 
   get value(): T {
@@ -82,6 +115,11 @@ export class SharedFile<T> {
     return this.inTurn(async () => {
       await this.catchUp();
     });
+  }
+
+  /** Read, and write back what an old window has written over. */
+  restore(): Promise<void> {
+    return this.change((saved) => saved);
   }
 
   /** `edit` gets the value as it is saved now, and the one that this window had before. */
@@ -101,13 +139,25 @@ export class SharedFile<T> {
   /** Read again whenever another window saves. */
   follow(onFailure: (err: unknown) => void): vscode.Disposable {
     const watcher = vscode.workspace.createFileSystemWatcher(
-      new vscode.RelativePattern(this.folder, this.name)
+      new vscode.RelativePattern(
+        vscode.Uri.file(dirname(this.uri.fsPath)),
+        basename(this.uri.fsPath)
+      )
     );
-    const read = (): void => void this.read().catch(onFailure);
+    let quiet: NodeJS.Timeout | undefined;
+    const read = (): void => {
+      void this.read().catch(onFailure);
+      clearTimeout(quiet);
+      quiet = setTimeout(() => {
+        if (this.isAhead) {
+          void this.restore().catch(onFailure);
+        }
+      }, QUIET_MS);
+    };
     watcher.onDidCreate(read);
     watcher.onDidChange(read);
     watcher.onDidDelete(read);
-    return watcher;
+    return vscode.Disposable.from(watcher, { dispose: () => clearTimeout(quiet) });
   }
 
   /**
@@ -125,7 +175,7 @@ export class SharedFile<T> {
     try {
       await patiently(() => this.load());
     } catch (err) {
-      throw new UnreadableFile(this.uri, err);
+      throw err instanceof UnreadableFile ? err : new UnreadableFile(this.uri, err);
     }
     if (this.current !== before) {
       this.changedElsewhere.fire(before);
@@ -136,18 +186,36 @@ export class SharedFile<T> {
 
   private load(): void {
     const text = readText(this.uri);
-    if (text !== this.text) {
-      this.current = this.revive(text === undefined ? undefined : JSON.parse(text));
-      this.text = text;
+    if (text !== undefined && text === this.text) {
+      return;
+    }
+    const saved = text === undefined ? undefined : this.format.revive(JSON.parse(text));
+    const mine = text?.endsWith(LAST_LINE_BREAK) ? undefined : this.readBackup();
+    if (mine !== undefined) {
+      this.current = saved === undefined ? mine : this.format.takeOver(mine, saved);
+    } else if (saved !== undefined) {
+      this.current = saved;
+    }
+    this.isAhead = mine !== undefined;
+    this.text = text;
+  }
+
+  private readBackup(): T | undefined {
+    try {
+      const text = readText(this.backup);
+      return text === undefined ? undefined : this.format.revive(JSON.parse(text));
+    } catch (err) {
+      throw new UnreadableFile(this.backup, err);
     }
   }
 
   private async apply(edit: Edit<T>): Promise<void> {
     const before = await this.catchUp();
-    const next = await edit(this.current, before);
-    if (next === this.current) {
+    const edited = await edit(this.current, before);
+    if (edited === this.current && !this.isAhead) {
       return;
     }
+    const next = this.format.stamp(edited, this.current);
     const text = await this.writeDraft(next);
     if (!(await patiently(() => this.swapInUnlessOutdated()))) {
       return this.apply(edit);
@@ -168,7 +236,7 @@ export class SharedFile<T> {
   }
 
   private async writeDraft(value: T): Promise<string> {
-    const text = JSON.stringify(value, null, 2);
+    const text = JSON.stringify(value, null, 2) + LAST_LINE_BREAK;
     await vscode.workspace.fs.writeFile(this.draft, new TextEncoder().encode(text));
     return text;
   }
@@ -181,6 +249,8 @@ export class SharedFile<T> {
   private accept(value: T, text: string): void {
     this.text = text;
     this.current = value;
+    this.isAhead = false;
     this.changed.fire();
+    writeFileSync(this.backup.fsPath, text);
   }
 }

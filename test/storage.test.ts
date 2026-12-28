@@ -4,14 +4,14 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionContext } from "vscode";
 import { saveRequest } from "../src/commands/spaces";
 import { applyEdits } from "../src/core/variableEdits";
 import type { HistoryEntry, RequestDef, Variable, Workspace } from "../src/core/types";
-import { Store } from "../src/storage/store";
+import { GLOBAL_SCOPE, Store } from "../src/storage/store";
 import { install } from "./support/vscode";
 
 let folder: string;
@@ -161,4 +161,49 @@ test("a file that another program holds for a moment is saved all the same", asy
   t.mock.method(fs, "renameSync", refuse, { times: 2 });
   await first.addSpace("Billing");
   assert.equal((await saved()).spaces.length, 1);
+});
+
+test("a file that disappears comes back, whether a window is open or not", async () => {
+  await first.addSpace("Billing");
+  await rm(file("workspace.json"));
+  await first.addSpace("Internal");
+  assert.deepEqual((await saved()).spaces.map((space) => space.name), ["Billing", "Internal"]);
+
+  await rm(file("workspace.json"));
+  await new Store(context).load();
+  assert.deepEqual((await saved()).spaces.map((space) => space.name), ["Billing", "Internal"]);
+});
+
+test("a file that is a link stays one, and the save lands behind it", async () => {
+  await first.addSpace("Billing");
+  await rename(file("workspace.json"), file("synced.json"));
+  await symlink("synced.json", file("workspace.json"));
+  const later = new Store(context);
+  await later.load();
+  await later.addSpace("Internal");
+  assert.ok((await lstat(file("workspace.json"))).isSymbolicLink());
+  assert.match(await readFile(file("synced.json"), "utf8"), /Internal/);
+});
+
+test("a link into a folder that is not there does not stop the extension", async () => {
+  await symlink("not-connected/workspace.json", file("workspace.json"));
+  const later = new Store(context);
+  await later.load();
+  assert.deepEqual(later.spaces, []);
+});
+
+test("variables of a space that another window deleted leave no secret behind", async () => {
+  const space = await first.addSpace("Billing");
+  await second.load();
+  await first.deleteSpace(space.id);
+  const token = { key: "token", value: "s3cret", secret: true };
+  await assert.rejects(second.setVariables(space.id, () => [token]), /no longer exists/);
+  assert.equal(await context.secrets.get(`postbox.secret.${space.id}.token`), undefined);
+});
+
+test("an import keeps the value of a secret that is already there", async () => {
+  const token = { key: "token", value: "s3cret", secret: true };
+  await first.setVariables(GLOBAL_SCOPE, () => [token]);
+  await first.importSpaces([], [{ ...token, value: "" }]);
+  assert.deepEqual(await first.withSecrets(GLOBAL_SCOPE), [token]);
 });

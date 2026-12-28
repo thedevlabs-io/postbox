@@ -33,7 +33,12 @@ beforeEach(async () => {
   [...tabs].forEach((tab) => tab.dispose());
   answers.length = shown.length = 0;
 });
-afterEach(() => rm(folder, { recursive: true }));
+/** What VS Code does when a window closes. A save that is still on its way must not end in the next test. */
+afterEach(async () => {
+  await settled();
+  context.subscriptions.forEach((subscription) => void subscription.dispose());
+  await rm(folder, { recursive: true });
+});
 
 const workspaceFile = (): string => join(folder, "workspace.json");
 const saved = async (): Promise<Workspace> =>
@@ -230,6 +235,17 @@ test("a failed call says why, and leaves nothing of a secret in the history", as
   assert.equal(viaSecretAddress.url, "{{base}}/users");
   assert.equal(viaSecretAddress.error, "ECONNREFUSED");
   assert.ok(!history.includes("s3cret"));
+});
+
+test("a failed save is told even when the Variables tab was closed right after it", async () => {
+  await activate(context);
+  await commands.executeCommand("postbox.editGlobals");
+  const [tab] = tabs;
+  await writeFile(workspaceFile(), "{ half a fi");
+  tab.send({ type: "save", scopeId: GLOBAL_SCOPE, loaded: [], variables: [] });
+  tab.dispose();
+  await settled();
+  assert.ok(shown.some((text) => text.includes("couldn't save the variables")));
 });
 
 test("an export names the requests whose typed credentials it leaves out", async () => {

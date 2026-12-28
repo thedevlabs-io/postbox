@@ -77,7 +77,8 @@ export class WebviewTab {
   private readonly received = new EventEmitter<Message>();
   private readonly closed = new EventEmitter<void>();
 
-  readonly webview = {
+  private isClosed = false;
+  private readonly page = {
     html: "",
     postMessage: (message: Message): void => {
       this.posted.push(message);
@@ -89,9 +90,17 @@ export class WebviewTab {
 
   constructor(public title: string) {}
 
+  get webview() {
+    if (this.isClosed) {
+      throw new Error("Webview is disposed");
+    }
+    return this.page;
+  }
+
   reveal(): void {}
 
   dispose(): void {
+    this.isClosed = true;
     tabs.splice(tabs.indexOf(this), 1);
     this.closed.fire();
   }
@@ -129,7 +138,10 @@ export const window = {
   showInputBox: (options: { title: string }) => ask(options.title),
   showQuickPick: (_items: unknown, options: { title: string }) => ask(options.title),
   showSaveDialog: (options: { title: string }) => ask(options.title),
-  registerTreeDataProvider: (id: string, provider: TreeProvider) => trees.set(id, provider),
+  registerTreeDataProvider: (id: string, provider: TreeProvider): Disposable => {
+    trees.set(id, provider);
+    return new Disposable(() => undefined);
+  },
   createWebviewPanel: (_type: string, title: string): WebviewTab => {
     const tab = new WebviewTab(title);
     tabs.push(tab);
@@ -145,7 +157,10 @@ type Command = (...args: unknown[]) => unknown;
 const registered = new Map<string, Command>();
 
 export const commands = {
-  registerCommand: (id: string, command: Command) => registered.set(id, command),
+  registerCommand: (id: string, command: Command): Disposable => {
+    registered.set(id, command);
+    return new Disposable(() => undefined);
+  },
   executeCommand: (id: string, ...args: unknown[]) =>
     Promise.resolve(registered.get(id)?.(...args)),
 };
