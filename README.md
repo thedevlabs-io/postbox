@@ -94,6 +94,8 @@ on Linux. From then on:
   each resolved secret value is written back as its variable name.
 - **Copy as code** produces `{{placeholders}}` too, so a snippet in a ticket is
   not a live credential.
+- **A redirect to another host** gets neither the value nor what you typed into
+  the Auth tab. The answer says what was left out.
 
 Three limits to know about:
 

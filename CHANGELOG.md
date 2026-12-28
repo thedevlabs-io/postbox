@@ -18,7 +18,7 @@ behind its name. What you delete in an old window comes back.
 - **Two windows no longer overwrite each other.** With Postbox open in two
   VS Code windows, what one had saved was gone as soon as the other one saved.
   Now everything stays, and each window shows what the other one changes. An open
-  Variables tab does so when you open it again.
+  Variables tab does so too, and keeps what you typed there and have not saved yet.
 - **A tab that you move to its own window keeps your changes.** It showed the
   request as it was when you opened it, and the next key saved that old version.
 - **A damaged file is never written over.** If Postbox can't read the file with
@@ -29,6 +29,14 @@ behind its name. What you delete in an old window comes back.
   and your history beside the files, and restores what it saved last.
 - **Variables that can't be saved say so**, and stay in the tab as unsaved
   changes. Before, a failed save looked like a good one.
+- **The variables icon of another space keeps what you typed.** An open Variables
+  tab dropped your unsaved changes without a word. Now it saves them first.
+- **A key no longer follows a redirect to a stranger.** `X-API-Key` and most other
+  headers went along to any host that a server named, and sometimes the body. For
+  another host, another port, or http after https, Postbox now leaves out every
+  header that is named like a credential, and every header or body that holds a
+  secret variable or what you typed in the Auth tab. The answer says what was not
+  sent. From http to https on the same host, everything goes along.
 - **An export leaves out credentials that you typed in**, in the Auth tab or in an
   `Authorization`, `Proxy-Authorization`, `Cookie` or `X-API-Key` header, also
   beside a variable as in `{{prefix}}abc`. Only the values of secret variables
@@ -39,13 +47,20 @@ behind its name. What you delete in an old window comes back.
   It always said "fetch failed".
 - **A base address can be a secret.** Every call with one said that the URL
   isn't valid.
-- **An error in the history no longer quotes your token.** It can repeat a header
-  or the address of the call. Postbox writes `{{name}}` there now, as it does in
-  responses. "Clear history" removes older errors for good once you have reloaded
-  every window.
+- **A secret that a server sends back in another form stays out of the history**:
+  inside Basic auth, as base64, or encoded for an address, a form or JSON. So does a
+  token that an error quotes. Postbox writes `{{name}}` there now. Older entries stay
+  as they are: "Clear history" removes them for good once you have reloaded every
+  window.
+- **A pasted address arrives as it is.** `%20` in the query was encoded once more, so
+  the server searched for "two%20words" instead of "two words".
+- **Basic auth with a secret password works in a copied snippet**, and in a request
+  that you recreate from the history. The `{{name}}` was hidden in base64, where
+  nobody could fill it in.
 - **Copied snippets and the history show `{{name}}` in a URL**, not
   `%7B%7Bname%7D%7D`.
-- **Run again shows the response** when the tab of the request was closed.
+- **Run again shows the response** when the tab of the request was closed. A call
+  whose tab you close before the answer is in the history too.
 - **Cancel keeps your tabs.** Asking to delete a space closed the tabs of its
   requests before you answered.
 - **The links for help open.** They led to a page that only we can see.
