@@ -11,7 +11,7 @@ import type { ExtensionContext } from "vscode";
 import type { HistoryEntry, RequestDef, Variable, Workspace } from "../src/core/types";
 import { SharedFile, UnreadableFile } from "../src/storage/sharedFile";
 import { GLOBAL_SCOPE, Store } from "../src/storage/store";
-import { OldWindow } from "./support/oldWindow";
+import { OldVariablesTab, OldWindow } from "./support/oldWindow";
 import { fileChanged, install, workspace, type Uri } from "./support/vscode";
 
 let folder: string;
@@ -42,6 +42,7 @@ const typeInOld = (old: OldWindow<Workspace>, id: string, url: string) =>
   });
 
 const plain = (key: string, value: string): Variable => ({ key, value, secret: false });
+const token = (value: string): Variable => ({ key: "token", value, secret: true });
 
 beforeEach(async () => {
   folder = await mkdtemp(join(tmpdir(), "postbox-test-"));
@@ -244,11 +245,96 @@ test("a backup that can't be read is reported, because an old window has written
   );
 });
 
-test("a secret that only this version knows survives a save of the same variables", async () => {
-  const old = await openOld();
+/** What a window that opens now shows, after this version and then an old Variables tab have saved. */
+const withAnOldTab: { what: string; before: Variable; here: Variable[]; there?: Variable; now: Variable }[] = [
+  {
+    what: "a plain variable that becomes a secret keeps its value",
+    before: plain("token", "v1"),
+    here: [token("v1")],
+    now: token("v1"),
+  },
+  {
+    what: "a secret with a new value does not go back to an old one",
+    before: token("v1"),
+    here: [token("v2"), token("v3")],
+    now: token("v3"),
+  },
+  {
+    what: "a secret that is emptied stays empty",
+    before: token("v1"),
+    here: [token("")],
+    now: token(""),
+  },
+  {
+    what: "a blank secret that is filled in stays filled in",
+    before: token(""),
+    here: [token("v1")],
+    now: token("v1"),
+  },
+  {
+    what: "a new value that is typed in the old tab counts",
+    before: token("v1"),
+    here: [token("v2")],
+    there: token("v3"),
+    now: token("v3"),
+  },
+  {
+    what: "a secret that is emptied in the old tab is empty",
+    before: token("v1"),
+    here: [token("v1")],
+    there: token(""),
+    now: token(""),
+  },
+];
+for (const { what, before, here, there = before, now } of withAnOldTab) {
+  test(`beside an old Variables tab, ${what}`, async () => {
+    const old = await openOld();
+    await (await OldVariablesTab.open(old, context.secrets)).save(() => [before]);
+    const tab = await OldVariablesTab.open(old, context.secrets);
+    const store = await open();
+    for (const variable of here) {
+      await store.setVariables(GLOBAL_SCOPE, () => [variable]);
+    }
+    await tab.save(() => [there, plain("page", "1")]);
+    const variables = await (await open()).withSecrets(GLOBAL_SCOPE);
+    assert.deepEqual(variables, [now, plain("page", "1")]);
+  });
+}
+
+test("a save writes no secret again that is as it was", async () => {
   const store = await open();
-  const token = { key: "token", value: "s3cret", secret: true };
-  await store.setVariables(GLOBAL_SCOPE, () => [token]);
-  await old.save(({ globals }) => globals.push(plain("page", "1")));
-  assert.deepEqual(await (await open()).withSecrets(GLOBAL_SCOPE), [token, plain("page", "1")]);
+  const other = { key: "other", value: "s3cret", secret: true };
+  await store.setVariables(GLOBAL_SCOPE, () => [token("v1"), other]);
+  const changed = new Set<string>();
+  context.secrets.onDidChange(({ key }) => changed.add(key));
+  await store.setVariables(GLOBAL_SCOPE, () => [token("v2"), other]);
+  assert.deepEqual([...changed], ["postbox.secret-backup.global.token", "postbox.secret.global.token"]);
+});
+
+test("a value from an old window is kept like one from here", async () => {
+  const store = await open();
+  await store.setVariables(GLOBAL_SCOPE, () => [token("v1")]);
+  const tab = await OldVariablesTab.open(await openOld(), context.secrets);
+  const forgotten = await OldVariablesTab.open(await openOld(), context.secrets);
+  await tab.save(() => [token("v2")]);
+  await store.load();
+  await store.setVariables(GLOBAL_SCOPE, (saved) => [...saved, plain("page", "1")]);
+  await forgotten.save((rows) => rows);
+  const variables = await (await open()).withSecrets(GLOBAL_SCOPE);
+  assert.deepEqual(variables, [token("v2"), plain("page", "1")]);
+});
+
+test("a secret that is emptied or removed leaves no value in the keychain", async () => {
+  const names = ["postbox.secret.global.token", "postbox.secret-backup.global.token"];
+  const store = await open();
+  const inKeychainAfter = async (...variables: Variable[]) => {
+    await store.setVariables(GLOBAL_SCOPE, () => variables);
+    return JSON.stringify(await Promise.all(names.map((name) => context.secrets.get(name))));
+  };
+  assert.match(await inKeychainAfter(token("s3cret")), /s3cret.*s3cret/);
+  assert.doesNotMatch(await inKeychainAfter(token("")), /s3cret/);
+  await inKeychainAfter(token("s3cret"));
+  assert.equal(await inKeychainAfter(), "[null,null]");
+  await inKeychainAfter(token("s3cret"));
+  assert.equal(await inKeychainAfter(plain("token", "1")), "[null,null]");
 });
