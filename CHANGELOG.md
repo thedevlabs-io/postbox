@@ -8,30 +8,41 @@ All notable changes to Postbox are documented here. This project follows
 ## [0.3.0] - 2026-12-28
 
 Reload every VS Code window that is still open after the update. Until then it
-runs the old version, which can still overwrite what another window saved.
+runs version 0.2.0 and does not show what you save in a new window. It no longer
+overwrites that: what you change in the old window is added. A request that you
+change in both windows is kept twice, and the second one has "(old window)"
+behind its name. What you delete in an old window comes back.
 
 ### Fixed
 
 - **Two windows no longer overwrite each other.** With Postbox open in two
   VS Code windows, what one had saved was gone as soon as the other one saved.
-  Now everything stays, and each window shows what the other one changes.
+  Now everything stays, and each window shows what the other one changes. An open
+  Variables tab does so when you open it again.
 - **A tab that you move to its own window keeps your changes.** It showed the
   request as it was when you opened it, and the next key saved that old version.
 - **A damaged file is never written over.** If Postbox can't read the file with
   your requests, it tells you where the file is and leaves it as it is. Before,
   it started empty and replaced the file. A crash while saving can no longer
   damage it either.
+- **A file that disappears comes back.** Postbox keeps a backup of your requests
+  and your history beside the files, and restores what it saved last.
+- **Variables that can't be saved say so**, and stay in the tab as unsaved
+  changes. Before, a failed save looked like a good one.
 - **An export leaves out credentials that you typed in**, in the Auth tab or in an
-  `Authorization`, `Cookie` or `X-API-Key` header. Only the values of secret
-  variables stayed out, so a token that you typed was in the file. The message
-  now names the requests that lost one, and says what to look for before you
-  commit the file. If you have shared an export, look into it for a token.
+  `Authorization`, `Proxy-Authorization`, `Cookie` or `X-API-Key` header, also
+  beside a variable as in `{{prefix}}abc`. Only the values of secret variables
+  stayed out, so a token that you typed was in the file. The message now names the
+  requests that lost one, and says what to look for before you commit the file. If
+  you have shared an export, look into it for a token.
 - **A failed call says why**, for example "connect ECONNREFUSED 127.0.0.1:3000".
   It always said "fetch failed".
 - **A base address can be a secret.** Every call with one said that the URL
   isn't valid.
-- **Errors in the history hide your secrets.** An error can quote a header, and
-  then the token in it was saved with the call. "Clear history" removes old ones.
+- **An error in the history no longer quotes your token.** It can repeat a header
+  or the address of the call. Postbox writes `{{name}}` there now, as it does in
+  responses. "Clear history" removes older errors for good once you have reloaded
+  every window.
 - **Copied snippets and the history show `{{name}}` in a URL**, not
   `%7B%7Bname%7D%7D`.
 - **Run again shows the response** when the tab of the request was closed.
