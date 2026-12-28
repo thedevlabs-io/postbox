@@ -5,6 +5,11 @@ All notable changes to Postbox are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-28
+
+Reload every VS Code window that is still open after the update. Until then it
+runs the old version, which can still overwrite what another window saved.
+
 ### Fixed
 
 - **Two windows no longer overwrite each other.** With Postbox open in two
@@ -20,13 +25,13 @@ All notable changes to Postbox are documented here. This project follows
   `Authorization`, `Cookie` or `X-API-Key` header. Only the values of secret
   variables stayed out, so a token that you typed was in the file. The message
   now names the requests that lost one, and says what to look for before you
-  commit the file.
+  commit the file. If you have shared an export, look into it for a token.
 - **A failed call says why**, for example "connect ECONNREFUSED 127.0.0.1:3000".
   It always said "fetch failed".
 - **A base address can be a secret.** Every call with one said that the URL
   isn't valid.
 - **Errors in the history hide your secrets.** An error can quote a header, and
-  then the token in it was saved with the call.
+  then the token in it was saved with the call. "Clear history" removes old ones.
 - **Copied snippets and the history show `{{name}}` in a URL**, not
   `%7B%7Bname%7D%7D`.
 - **Run again shows the response** when the tab of the request was closed.
