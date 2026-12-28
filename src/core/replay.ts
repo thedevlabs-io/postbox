@@ -1,9 +1,16 @@
 // ABOUTME: Rebuilds a runnable request from a recorded call, for "Run again".
 // ABOUTME: History holds the redacted copy, so {{placeholders}} survive and re-resolve on send.
 
-import { emptyAuth, emptyBody, type HistoryEntry, type KeyValue, type RequestDef } from "./types";
+import {
+  emptyAuth,
+  emptyBody,
+  type Auth,
+  type HistoryEntry,
+  type KeyValue,
+  type RequestDef,
+} from "./types";
 import { rowText, splitUrl } from "./urlParams";
-import { readablePlaceholders } from "./vars";
+import { basicWithPlaceholder, readablePlaceholders } from "./vars";
 
 /** A recorded URL is percent-encoded, so its query is decoded back into rows. */
 function splitRecorded(recorded: string): { url: string; params: KeyValue[] } {
@@ -17,10 +24,20 @@ function splitRecorded(recorded: string): { url: string; params: KeyValue[] } {
   return { url: readablePlaceholders(base), params };
 }
 
+function basicAuthIn(headers: [string, string][]): Auth {
+  const basic = headers.map(basicWithPlaceholder).find((text) => text !== undefined);
+  if (basic === undefined) {
+    return emptyAuth();
+  }
+  const [username, ...password] = basic.split(":");
+  return { ...emptyAuth(), kind: "basic", username, password: password.join(":") };
+}
+
 /**
  * Auth headers are replayed as ordinary headers rather than reconstructed auth:
  * the recorded value already reads `Bearer {{token}}`, which resolves correctly
- * on the next send, and guessing the original auth kind would be lossy.
+ * on the next send, and guessing the original auth kind would be lossy. Only
+ * Basic auth is reconstructed when base64 hides a placeholder from the next send.
  */
 export function requestFromHistory(entry: HistoryEntry): Omit<RequestDef, "id" | "spaceId"> {
   const { url, params } = splitRecorded(entry.url);
@@ -35,10 +52,12 @@ export function requestFromHistory(entry: HistoryEntry): Omit<RequestDef, "id" |
     method: entry.method,
     url,
     params,
-    headers: entry.requestHeaders.map(([key, value]) => ({ key, value, enabled: true })),
+    headers: entry.requestHeaders
+      .filter((header) => !basicWithPlaceholder(header))
+      .map(([key, value]) => ({ key, value, enabled: true })),
     body: hasBody
       ? { ...emptyBody(), mode: isJson ? "json" : "text", text: entry.requestBody }
       : emptyBody(),
-    auth: emptyAuth(),
+    auth: basicAuthIn(entry.requestHeaders),
   };
 }

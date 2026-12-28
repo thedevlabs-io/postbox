@@ -72,3 +72,13 @@ export function withoutVariables(text: string): string {
 export function readablePlaceholders(url: string): string {
   return url.replace(/%7B%7B([\w.-]+)%7D%7D/gi, "{{$1}}");
 }
+
+/** Base64 hides a placeholder in Basic auth, so nothing can resolve it. This gives "name:password" back. */
+export function basicWithPlaceholder([name, value]: [string, string]): string | undefined {
+  const encoded = /^Basic +([A-Za-z\d+/]+=*)$/i.exec(value)?.[1];
+  if (name.toLowerCase() !== "authorization" || encoded === undefined) {
+    return undefined;
+  }
+  const text = Buffer.from(encoded, "base64").toString();
+  return withoutVariables(text) === text ? undefined : text;
+}
