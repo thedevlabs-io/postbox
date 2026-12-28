@@ -11,7 +11,7 @@ import type { ExtensionContext } from "vscode";
 import { saveRequest } from "../src/commands/spaces";
 import { applyEdits } from "../src/core/variableEdits";
 import type { HistoryEntry, RequestDef, Variable, Workspace } from "../src/core/types";
-import { Store } from "../src/storage/store";
+import { GLOBAL_SCOPE, Store } from "../src/storage/store";
 import { install } from "./support/vscode";
 
 let folder: string;
@@ -190,4 +190,20 @@ test("a link into a folder that is not there does not stop the extension", async
   const later = new Store(context);
   await later.load();
   assert.deepEqual(later.spaces, []);
+});
+
+test("variables of a space that another window deleted leave no secret behind", async () => {
+  const space = await first.addSpace("Billing");
+  await second.load();
+  await first.deleteSpace(space.id);
+  const token = { key: "token", value: "s3cret", secret: true };
+  await assert.rejects(second.setVariables(space.id, () => [token]), /no longer exists/);
+  assert.equal(await context.secrets.get(`postbox.secret.${space.id}.token`), undefined);
+});
+
+test("an import keeps the value of a secret that is already there", async () => {
+  const token = { key: "token", value: "s3cret", secret: true };
+  await first.setVariables(GLOBAL_SCOPE, () => [token]);
+  await first.importSpaces([], [{ ...token, value: "" }]);
+  assert.deepEqual(await first.withSecrets(GLOBAL_SCOPE), [token]);
 });
