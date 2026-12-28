@@ -5,10 +5,17 @@ import * as vscode from "vscode";
 import { buildPair } from "../core/request";
 import { failureOf, send } from "../core/send";
 import { redactor } from "../core/redact";
-import type { HistoryEntry, RequestDef } from "../core/types";
+import type { HistoryEntry, RequestDef, ResponseSummary } from "../core/types";
 import type { Store } from "../storage/store";
 import { reasonOf, showFailure } from "../ui/failure";
 import { RequestPanel } from "../ui/requestPanel";
+
+/** A server can repeat a secret anywhere, so no text of its answer is left out here. */
+function scrubbed(response: ResponseSummary, scrub: (text: string) => string): ResponseSummary {
+  return JSON.parse(JSON.stringify(response), (_field, value: unknown) =>
+    typeof value === "string" ? scrub(value) : value
+  ) as ResponseSummary;
+}
 
 export async function runRequest(store: Store, request: RequestDef): Promise<void> {
   // The tab can be closed before the answer comes, and a closed tab throws.
@@ -64,14 +71,14 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
     // The panel shows the real response; only the stored copy is scrubbed, since
     // a response can echo back a secret we sent.
     openTab()?.respond(response, live.missing);
-    entry.response = {
+    const kept: ResponseSummary = {
       ...response,
-      headers: response.headers.map(([k, v]) => [k, scrub(v)] as [string, string]),
-      body: keepBody ? scrub(response.body) : "",
+      body: keepBody ? response.body : "",
       bodyTruncated: response.bodyTruncated || !keepBody,
       // It names a host, which can tell a part of a secret address.
-      notice: response.notice && !secretAddress ? scrub(response.notice) : undefined,
+      notice: secretAddress ? undefined : response.notice,
     };
+    entry.response = scrubbed(kept, scrub);
   } catch (err) {
     const failure = failureOf(err, timeoutMs);
     // An error can quote a header with its value.

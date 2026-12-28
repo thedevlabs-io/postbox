@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import fs from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
+import { createServer as createRawServer, type AddressInfo } from "node:net";
 import { mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -399,6 +399,38 @@ test("the tab and the history say what a redirect left out", async (t) => {
   await settled();
   const [entry] = JSON.parse(await readFile(join(folder, "history.json"), "utf8")) as HistoryEntry[];
   assert.equal(entry.response?.notice, notice);
+});
+
+test("a secret stays out of the history wherever a server repeats it", async (t) => {
+  const tab = await firstRun();
+  const [request] = (await saved()).requests;
+  const answer = [
+    "HTTP/1.1 401 No s3cret-token, no pässwörd",
+    "x-s3cret-token: pässwörd",
+    "content-length: 12",
+    "",
+    "s3cret-token",
+  ].join("\r\n");
+  const server = createRawServer((socket) => socket.once("data", () => socket.end(answer)));
+  await once(server.listen(0, "127.0.0.1"), "listening");
+  t.after(() => server.close());
+  await new Store(context).setVariables(GLOBAL_SCOPE, () => [
+    { key: "token", value: "s3cret-token", secret: true },
+    { key: "pw", value: "pässwörd", secret: true },
+  ]);
+  await settled();
+
+  const told = answerIn(tab);
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  tab.send({ type: "send", request: { ...request, url } });
+  await told;
+  await settled();
+  const [{ response }] = JSON.parse(
+    await readFile(join(folder, "history.json"), "utf8")
+  ) as HistoryEntry[];
+  assert.equal(response?.statusText, "No {{token}}, no {{pw}}");
+  assert.deepEqual(response?.headers[1], ["x-{{token}}", "{{pw}}"]);
+  assert.equal(response?.body, "{{token}}");
 });
 
 test("a failed save is told even when the Variables tab was closed right after it", async () => {
