@@ -11,8 +11,10 @@ import { reasonOf, showFailure } from "../ui/failure";
 import { RequestPanel } from "../ui/requestPanel";
 
 export async function runRequest(store: Store, request: RequestDef): Promise<void> {
-  const panel = RequestPanel.get(request.id);
+  // The tab can be closed before the answer comes, and a closed tab throws.
+  const openTab = (): RequestPanel | undefined => RequestPanel.get(request.id);
   const report = (message: string): void => {
+    const panel = openTab();
     if (panel) {
       panel.fail(message);
     } else {
@@ -38,7 +40,7 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
   }
   const { live, safe, secretAddress, credentials } = pair;
 
-  panel?.pending();
+  openTab()?.pending();
   const config = vscode.workspace.getConfiguration();
   const timeoutMs = config.get<number>("postbox.request.timeoutMs", 30000);
   const keepBody = config.get<boolean>("postbox.history.storeResponseBodies", true);
@@ -61,7 +63,7 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
     const response = await send(live, credentials, timeoutMs);
     // The panel shows the real response; only the stored copy is scrubbed, since
     // a response can echo back a secret we sent.
-    panel?.respond(response, live.missing);
+    openTab()?.respond(response, live.missing);
     entry.response = {
       ...response,
       headers: response.headers.map(([k, v]) => [k, scrub(v)] as [string, string]),

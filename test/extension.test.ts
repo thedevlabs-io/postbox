@@ -5,7 +5,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import fs from "node:fs";
-import { createServer } from "node:http";
+import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -316,6 +316,34 @@ test("a failed call says why, and leaves nothing of a secret in the history", as
   assert.equal(viaSecretAddress.url, "{{base}}/users");
   assert.equal(viaSecretAddress.error, "ECONNREFUSED");
   assert.ok(!history.includes("s3cret"));
+});
+
+test("a call is in the history when its tab was closed before the answer", async (t) => {
+  await firstRun();
+  const [request] = (await saved()).requests;
+  let answer = (_response: ServerResponse): void => undefined;
+  const server = createServer((_request, response) => answer(response)).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close().closeAllConnections());
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  const callAndClose = (finish: (response: ServerResponse) => void): Promise<void> =>
+    new Promise((resolve) => {
+      answer = (response) => {
+        tabs[0].dispose();
+        trees.get("postbox.history")?.onDidChangeTreeData(resolve);
+        finish(response);
+      };
+      tabs[0].send({ type: "send", request: { ...request, url } });
+    });
+  await callAndClose((response) => response.end("done"));
+  await commands.executeCommand("postbox.openRequest", request.id);
+  await callAndClose((response) => response.destroy());
+
+  const history = await readFile(join(folder, "history.json"), "utf8");
+  const [failed, answered] = JSON.parse(history) as HistoryEntry[];
+  assert.equal(answered.response?.body, "done");
+  assert.equal(shown.at(-1), `Postbox: ${failed.error}`);
 });
 
 test("the tab and the history say what a redirect left out", async (t) => {

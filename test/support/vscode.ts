@@ -126,6 +126,7 @@ export function nextTab(): Promise<WebviewTab> {
 
 interface TreeProvider {
   getChildren(node?: unknown): TreeItem[];
+  onDidChangeTreeData: EventEmitter<void>["event"];
 }
 
 export const trees = new Map<string, TreeProvider>();
