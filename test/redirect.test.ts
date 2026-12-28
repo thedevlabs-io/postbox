@@ -49,6 +49,24 @@ test("whatever holds a secret or a credential stays behind", () => {
   assert.deepEqual(leftOut, ["X-Team", "Cookie", "X-Api-Key", "X-Auth-Token", "X-Mine", "the body"]);
 });
 
+test("a header stays behind for its name alone, also when the name itself is a secret", () => {
+  const names = [
+    "X-Auth",
+    "X-Cookie",
+    "X-Credential",
+    "X-Token",
+    "X-Secret",
+    "X-Session-Id",
+    "X-Password",
+    "X-Key",
+    "X-Signature",
+  ];
+  const headers = [...names, "{{token}}", "X-Team"].map((name) => row(name, "typed"));
+  const { request, leftOut } = redirected({ headers }, OTHER);
+  assert.deepEqual(leftOut, [...names, "s3cret/+"]);
+  assert.deepEqual(request.headers, [["X-Team", "typed"]]);
+});
+
 test("a body stays behind only when it holds a credential", () => {
   const bearer = { ...emptyAuth(), kind: "bearer" as const, token: "typed & sent" };
   const goesAlong = (change: Partial<RequestDef>) => redirected(change, OTHER).request.body !== undefined;
@@ -65,13 +83,17 @@ test("another port and http after https are another host, the step to https is n
   assert.equal(leftOut("http://localhost:3000/x", "https://localhost/x"), true);
   assert.equal(leftOut("https://api.example/x", "https://eu.api.example/x"), true);
   assert.equal(leftOut("https://api.example/x", "//other.example/x"), true);
+  assert.equal(leftOut("http://api.example/x", "https://other.example/x"), true);
+  assert.equal(leftOut("http://api.example/x", "https://api.example:8443/x"), true);
   assert.equal(leftOut("http://api.example/x", "https://api.example/x"), false);
   assert.equal(leftOut("https://api.example/x", "/y"), false);
 });
 
 test("a password that the server puts into the address is not repeated in the failure", () => {
-  assert.throws(
-    () => redirected({}, "https://ada:hunter2@api.example/"),
-    (err: Error) => !err.message.includes("hunter2")
-  );
+  for (const login of ["ada:hunter2", "hunter2", ":hunter2"]) {
+    assert.throws(
+      () => redirected({}, `https://${login}@api.example/`),
+      (err: Error) => !err.message.includes("hunter2")
+    );
+  }
 });

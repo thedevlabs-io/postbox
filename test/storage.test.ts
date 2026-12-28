@@ -245,6 +245,7 @@ test("the drafts that a crash left behind go after a day, and nothing else does"
     `synced/requests.json${ending(1)}.txt`,
     `synced/my-requests.json${ending(1)}`,
     `synced/workspace.json${ending(1)}`,
+    `synced/settings.json${ending(1)}`,
     `history.json${ending(1).replace("postbox-", "")}`,
   ];
   await Promise.all(others.map(add));
@@ -296,9 +297,9 @@ test("variables of a space that another window deleted leave no secret behind", 
   assert.equal(await context.secrets.get(`postbox.secret.${space.id}.token`), undefined);
 });
 
-test("an import keeps the value of a secret that is already there", async () => {
+test("an import adds globals, and keeps the value of a secret that is already there", async () => {
   const token = { key: "token", value: "s3cret", secret: true };
   await first.setVariables(GLOBAL_SCOPE, () => [token]);
-  await first.importSpaces([], [{ ...token, value: "" }]);
-  assert.deepEqual(await first.withSecrets(GLOBAL_SCOPE), [token]);
+  await first.importSpaces([], [{ ...token, value: "" }, plain("page", "1")]);
+  assert.deepEqual(await first.withSecrets(GLOBAL_SCOPE), [token, plain("page", "1")]);
 });

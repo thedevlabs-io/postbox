@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { ExtensionContext } from "vscode";
@@ -80,6 +80,9 @@ test("an old window takes nothing away, also when no other window is open", asyn
   const [space] = (await saved()).spaces;
   assert.equal(space.name, "Invoicing");
   assert.deepEqual(space.variables, [...variables, plain("page", "1")]);
+
+  await old.save(({ spaces }) => (spaces[0].name = "Renamed there"));
+  assert.deepEqual((await open()).spaces.map(({ name }) => name), ["Renamed there"]);
 });
 
 test("nothing is written back while someone types in the old window", async (t) => {
@@ -105,6 +108,13 @@ test("nothing is written back while someone types in the old window", async (t) 
   t.mock.timers.tick(1);
   await shared.read();
   assert.deepEqual(await onDisk(), ["here", "there"]);
+
+  const { ino } = await stat(file("list.json"));
+  fileChanged(file("list.json"));
+  await shared.read();
+  t.mock.timers.tick(1000);
+  await shared.read();
+  assert.equal((await stat(file("list.json"))).ino, ino);
 });
 
 test("a file that another computer saved counts as it is", async () => {

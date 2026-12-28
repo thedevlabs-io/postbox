@@ -297,6 +297,8 @@ test("the Variables tab can save what was typed before it shows another space", 
   assert.equal(tab.title, "Variables — Global");
   tab.send({ type: "switch", scopeId: spaceId });
   assert.equal(tab.title, "Variables — Billing");
+  await allPromises();
+  assert.ok(tab.webview.html.includes(`"scopeId":"${spaceId}"`));
 });
 
 test("the Variables tab of a deleted space keeps its rows", async () => {
@@ -397,8 +399,20 @@ test("the tab and the history say what a redirect left out", async (t) => {
   const notice = `The server redirected the call to ${location}. Not sent there: Authorization.`;
   assert.equal(((await answer).response as ResponseSummary).notice, notice);
   await settled();
-  const [entry] = JSON.parse(await readFile(join(folder, "history.json"), "utf8")) as HistoryEntry[];
-  assert.equal(entry.response?.notice, notice);
+  const history = async () =>
+    JSON.parse(await readFile(join(folder, "history.json"), "utf8")) as HistoryEntry[];
+  assert.equal((await history())[0].response?.notice, notice);
+
+  // With a secret address, the name of the new host can tell a part of it.
+  const base = { key: "base", value: url, secret: true };
+  await new Store(context).setVariables(GLOBAL_SCOPE, () => [base]);
+  await settled();
+  const second = answerIn(tab);
+  tab.send({ type: "send", request: { ...request, url: "{{base}}", auth } });
+  assert.equal(((await second).response as ResponseSummary).notice, notice);
+  await settled();
+  const [{ url: stored, response }] = await history();
+  assert.deepEqual([stored, response?.body, response?.notice], ["{{base}}", "done", undefined]);
 });
 
 test("a secret stays out of the history wherever a server repeats it", async (t) => {
