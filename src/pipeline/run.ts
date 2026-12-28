@@ -3,7 +3,7 @@
 
 import * as vscode from "vscode";
 import { buildPair } from "../core/request";
-import { send } from "../core/send";
+import { failureOf, send } from "../core/send";
 import { redactSecrets, secretValues } from "../core/vars";
 import type { HistoryEntry, RequestDef } from "../core/types";
 import type { Store } from "../storage/store";
@@ -36,13 +36,15 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
     report("That URL isn't valid once variables are substituted.");
     return;
   }
-  const { live, safe } = pair;
+  const { live, safe, secretAddress } = pair;
 
   panel?.pending();
   const config = vscode.workspace.getConfiguration();
   const timeoutMs = config.get<number>("postbox.request.timeoutMs", 30000);
   const keepBody = config.get<boolean>("postbox.history.storeResponseBodies", true);
 
+  const secrets = secretValues(scope);
+  const scrub = (text: string): string => redactSecrets(text, secrets);
   const entry: HistoryEntry = {
     id: store.newHistoryId(),
     at: Date.now(),
@@ -61,8 +63,6 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
     // The panel shows the real response; only the stored copy is scrubbed, since
     // a response can echo back a secret we sent.
     panel?.respond(response, live.missing);
-    const secrets = secretValues(scope);
-    const scrub = (text: string): string => redactSecrets(text, secrets);
     entry.response = {
       ...response,
       headers: response.headers.map(([k, v]) => [k, scrub(v)] as [string, string]),
@@ -70,14 +70,11 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
       bodyTruncated: response.bodyTruncated || !keepBody,
     };
   } catch (err) {
-    const message =
-      err instanceof Error
-        ? err.name === "AbortError"
-          ? `No response within ${timeoutMs} ms.`
-          : err.message
-        : "Request failed.";
+    const failure = failureOf(err, timeoutMs);
+    // An error can quote a header with its value.
+    const message = scrub(failure.message);
     report(message);
-    entry.error = message;
+    entry.error = secretAddress ? failure.code : message;
   }
   await store
     .addHistory(entry)

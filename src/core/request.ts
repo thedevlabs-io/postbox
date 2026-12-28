@@ -41,7 +41,30 @@ function authHeaders(auth: Auth, resolve: (text: string) => string): [string, st
   }
 }
 
-export function buildRequest(request: RequestDef, scope: Scope): BuiltRequest {
+type Query = [string, string][];
+
+/** Throws when the address is no URL, so that nothing is sent somewhere unexpected. */
+function encodedUrl(address: string, query: Query): string {
+  const url = new URL(address);
+  for (const [key, value] of query) {
+    url.searchParams.append(key, value);
+  }
+  return url.toString();
+}
+
+/** The address as it is written, because "{{base}}/users" is no URL. */
+function writtenUrl(address: string, query: Query): string {
+  if (query.length === 0) {
+    return address;
+  }
+  return `${address}${address.includes("?") ? "&" : "?"}${new URLSearchParams(query).toString()}`;
+}
+
+export function buildRequest(
+  request: RequestDef,
+  scope: Scope,
+  toUrl: (address: string, query: Query) => string = encodedUrl
+): BuiltRequest {
   const missing: string[] = [];
   const collect = (result: { text: string; missing: string[] }): string => {
     for (const key of result.missing) {
@@ -53,10 +76,11 @@ export function buildRequest(request: RequestDef, scope: Scope): BuiltRequest {
   };
   const resolve = (text: string): string => collect(substitute(text, scope));
 
-  const url = new URL(resolve(request.url).trim());
-  for (const param of enabled(request.params)) {
-    url.searchParams.append(resolve(param.key), resolve(param.value));
-  }
+  const address = resolve(request.url).trim();
+  const query = enabled(request.params).map(
+    (param): [string, string] => [resolve(param.key), resolve(param.value)]
+  );
+  const url = toUrl(address, query);
 
   const headers: [string, string][] = enabled(request.headers).map((h) => [
     resolve(h.key),
@@ -89,7 +113,7 @@ export function buildRequest(request: RequestDef, scope: Scope): BuiltRequest {
     }
   }
 
-  return { method: request.method, url: url.toString(), headers, body, missing };
+  return { method: request.method, url, headers, body, missing };
 }
 
 export interface RequestPair {
@@ -97,6 +121,8 @@ export interface RequestPair {
   live: BuiltRequest;
   /** The same call built with secrets left as {{name}} — this is what may be stored. */
   safe: BuiltRequest;
+  /** The address itself holds a secret, so an error that names the host must not be stored. */
+  secretAddress: boolean;
 }
 
 /**
@@ -106,6 +132,12 @@ export interface RequestPair {
  * so the safe copy is constructed rather than derived.
  */
 export function buildPair(request: RequestDef, scope: Scope): RequestPair {
-  const safe = buildRequest(request, maskSecrets(scope));
-  return { live: buildRequest(request, scope), safe: { ...safe, url: readablePlaceholders(safe.url) } };
+  const masked = maskSecrets(scope);
+  const secretAddress = substitute(request.url, scope).text !== substitute(request.url, masked).text;
+  const safe = buildRequest(request, masked, secretAddress ? writtenUrl : encodedUrl);
+  return {
+    live: buildRequest(request, scope),
+    safe: { ...safe, url: readablePlaceholders(safe.url) },
+    secretAddress,
+  };
 }

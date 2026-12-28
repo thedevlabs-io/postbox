@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionContext } from "vscode";
 import { activate } from "../src/extension";
-import type { RequestDef, Variable, Workspace } from "../src/core/types";
+import type { HistoryEntry, RequestDef, Variable, Workspace } from "../src/core/types";
 import { GLOBAL_SCOPE, Store } from "../src/storage/store";
 import {
   answers,
@@ -197,4 +197,36 @@ test("a Variables tab that can't save says so, and its edits stay unsaved", asyn
   tabs[0].send({ type: "save", scopeId: GLOBAL_SCOPE, loaded: [], variables: [] });
   assert.deepEqual(await answer, { type: "unsaved", scopeId: GLOBAL_SCOPE });
   assert.ok(shown.some((text) => text.includes("couldn't save the variables")));
+});
+
+test("a failed call says why, and leaves nothing of a secret in the history", async () => {
+  const tab = await firstRun();
+  const [request] = (await saved()).requests;
+  // Only an administrator can open such a low port, so nothing listens there.
+  const address = "http://127.0.0.1:2";
+  await new Store(context).setVariables(GLOBAL_SCOPE, () => [
+    { key: "base", value: address, secret: true },
+    { key: "token", value: "s3cret\n", secret: true },
+  ]);
+  await settled();
+
+  const failureOfCall = async (change: Partial<RequestDef>): Promise<unknown> => {
+    tab.send({ type: "send", request: { ...request, ...change } });
+    let message = await tab.next();
+    while (message.type !== "failed") {
+      message = await tab.next();
+    }
+    return message.message;
+  };
+  assert.match(String(await failureOfCall({ url: "{{base}}/users" })), /connect ECONNREFUSED/);
+  const auth = { ...request.auth, kind: "bearer" as const, token: "{{token}}x" };
+  assert.match(String(await failureOfCall({ url: address, auth })), /"Bearer {{token}}x" is an invalid header/);
+
+  await settled();
+  const history = await readFile(join(folder, "history.json"), "utf8");
+  const [, viaSecretAddress] = JSON.parse(history) as HistoryEntry[];
+  assert.equal(viaSecretAddress.name, "/users");
+  assert.equal(viaSecretAddress.url, "{{base}}/users");
+  assert.equal(viaSecretAddress.error, "ECONNREFUSED");
+  assert.ok(!history.includes("s3cret"));
 });

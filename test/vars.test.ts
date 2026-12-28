@@ -57,6 +57,17 @@ test("every encoding a secret might come back in is redacted", () => {
   assert.equal(clean.includes("a+b/c="), false);
 });
 
+test("the host of a secret address is redacted, an everyday word is not", () => {
+  const secrets = secretValues({
+    globals: [v("dev", "http://api:3000", true)],
+    space: [v("base", "https://internal.example/v1", true)],
+  });
+  assert.equal(
+    redactSecrets("api: https://internal.example/login", secrets),
+    "api: https://{{base}}/login"
+  );
+});
+
 test("redaction writes secret values back as their variable name", () => {
   const text = "Authorization: Bearer abc123";
   assert.equal(

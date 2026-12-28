@@ -169,6 +169,16 @@ test("a secret in a form body does not survive form encoding into the safe copy"
   assert.equal(JSON.stringify(safe).includes("p@ss word"), false);
 });
 
+test("a secret can stand for the host, and the safe copy shows its name", () => {
+  const hidden = { globals: [v("Host", "internal.example", true)], space: [v("base", "https://internal.example/v1", true)] };
+  const params = [{ key: "page", value: "1", enabled: true }];
+  const { live, safe, secretAddress } = buildPair(request({ params }), hidden);
+  assert.equal(live.url, "https://internal.example/v1/users?page=1");
+  assert.equal(safe.url, "{{base}}/users?page=1");
+  assert.equal(secretAddress, true);
+  assert.equal(buildPair(request({ url: "https://{{Host}}/x" }), hidden).safe.url, "https://{{Host}}/x");
+});
+
 test("basic auth is not reversible from the safe copy", () => {
   const tricky = { globals: [], space: [{ key: "pw", value: "hunter2", secret: true }] };
   const { live, safe } = buildPair(

@@ -1,4 +1,4 @@
-// ABOUTME: Performs a built request and summarises the response.
+// ABOUTME: Performs a built request and summarises the response, or says why there is none.
 // ABOUTME: The only module in core/ that touches the network.
 
 import type { ResponseSummary } from "./types";
@@ -11,6 +11,28 @@ function responseHeaders(headers: Headers): [string, string][] {
   const out: [string, string][] = [];
   headers.forEach((value, key) => out.push([key, value]));
   return out;
+}
+
+export interface Failure {
+  /** The reasons in full. They can name the host. */
+  message: string;
+  /** What is left without any part of the address, for example ECONNREFUSED. */
+  code: string;
+}
+
+/** `fetch` reports every network failure as "fetch failed" and keeps the reason in its cause. */
+export function failureOf(err: unknown, timeoutMs: number): Failure {
+  if (err instanceof Error && err.name === "AbortError") {
+    const timedOut = `No response within ${timeoutMs} ms.`;
+    return { message: timedOut, code: timedOut };
+  }
+  const cause = err instanceof Error && err.cause instanceof Error ? err.cause : err;
+  // A name such as "localhost" has several addresses, and each of them fails for itself.
+  const reasons: unknown[] = cause instanceof AggregateError ? cause.errors : [cause];
+  return {
+    message: reasons.map((r) => (r instanceof Error ? r.message.trim() : String(r))).join(", "),
+    code: (cause as NodeJS.ErrnoException).code ?? "Request failed.",
+  };
 }
 
 export async function send(built: BuiltRequest, timeoutMs: number): Promise<ResponseSummary> {

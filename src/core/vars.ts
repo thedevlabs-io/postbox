@@ -65,9 +65,22 @@ export function maskSecrets(scope: Scope): Scope {
 }
 
 /**
+ * A response can name the host of a secret address without the rest of it. A name
+ * without a dot, such as "localhost" or "api", is no secret and an everyday word.
+ */
+function hostIn(value: string): string[] {
+  try {
+    const { hostname } = new URL(value);
+    return hostname.includes(".") ? [hostname] : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Every form a secret value might appear in — raw and percent-encoded — longest
  * first so overlapping values redact cleanly. Used on data we did not construct
- * (response bodies and headers), where a secret can come back re-encoded.
+ * (responses and error messages), where a secret can come back re-encoded.
  */
 export function secretValues(scope: Scope): { key: string; value: string }[] {
   const forms: { key: string; value: string }[] = [];
@@ -79,6 +92,7 @@ export function secretValues(scope: Scope): { key: string; value: string }[] {
       variable.value,
       encodeURIComponent(variable.value),
       Buffer.from(variable.value).toString("base64"),
+      ...hostIn(variable.value),
     ])) {
       forms.push({ key: variable.key, value });
     }
