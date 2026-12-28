@@ -2,6 +2,7 @@
 // ABOUTME: Secret values render as password fields with a per-row reveal, never as plain text.
 
 import { csp, embed, nonce } from "./webview";
+import { baseScript } from "./script";
 import { baseStyles } from "./style";
 
 export interface VariablesPanelData {
@@ -66,7 +67,7 @@ ${baseStyles}
     <div class="group actions">
       <span class="hint" id="dirty" role="status"></span>
       <button class="secondary" id="add">+ Add variable</button>
-      <button class="primary" id="save" disabled title="Save (Ctrl+S or Cmd+S)">Save</button>
+      <button class="primary" id="save" disabled title="Save (Ctrl+S)">Save</button>
     </div>
   </div>
 
@@ -92,6 +93,7 @@ ${baseStyles}
 
 <script nonce="${n}" type="application/json" id="data">${embed(data)}</script>
 <script nonce="${n}">
+${baseScript}
   const vscode = acquireVsCodeApi();
   const state = JSON.parse(document.getElementById('data').textContent);
   let variables = state.variables;
@@ -101,6 +103,7 @@ ${baseStyles}
   const EYE_OFF = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
 
   const el = (id) => document.getElementById(id);
+  const MOD = navigator.userAgent.includes('Mac') ? 'Cmd' : 'Ctrl';
 
   function markDirty() {
     dirty = true;
@@ -113,21 +116,6 @@ ${baseStyles}
     dirty = false;
     el('dirty').textContent = '';
     el('save').disabled = true;
-  }
-
-  function toggle(checked, title, onChange) {
-    const label = document.createElement('label');
-    label.className = 'switch';
-    label.title = title;
-    const box = document.createElement('input');
-    box.type = 'checkbox';
-    box.checked = checked;
-    box.addEventListener('change', () => onChange(box.checked));
-    const slider = document.createElement('span');
-    slider.className = 'slider';
-    label.appendChild(box);
-    label.appendChild(slider);
-    return label;
   }
 
   function render() {
@@ -193,7 +181,7 @@ ${baseStyles}
       ad.className = 'act';
       const x = document.createElement('button');
       x.className = 'x';
-      x.textContent = '✕';
+      x.innerHTML = ICON_CLOSE;
       x.title = 'Remove variable';
       x.setAttribute('aria-label', 'Remove variable');
       x.addEventListener('click', () => { variables.splice(index, 1); markDirty(); render(); });
@@ -208,7 +196,7 @@ ${baseStyles}
     const td = document.createElement('td');
     td.colSpan = 4;
     const add = document.createElement('button');
-    add.textContent = '+  Add variable';
+    add.textContent = '+ Add variable';
     add.addEventListener('click', addVariable);
     td.appendChild(add);
     addRow.appendChild(td);
@@ -249,6 +237,7 @@ ${baseStyles}
     if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); save(); }
   });
 
+  el('save').title = 'Save (' + MOD + '+S)';
   render();
 </script>
 </body>

@@ -105,12 +105,7 @@ export class RequestPanel {
     void this.panel.webview.postMessage({ type: "failed", message });
   }
 
-  static isOpen(requestId: string): boolean {
-    return RequestPanel.open.has(requestId);
-  }
-
   static get(requestId: string): RequestPanel | undefined {
     return RequestPanel.open.get(requestId);
   }
-
 }

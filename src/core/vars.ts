@@ -11,10 +11,6 @@ export interface Scope {
 
 const TOKEN = /\{\{\s*([\w.-]+)\s*\}\}/g;
 
-export function emptyScope(): Scope {
-  return { globals: [], space: [] };
-}
-
 /** Space beats global, so a space can override a shared default. */
 export function lookup(scope: Scope, key: string): string | undefined {
   const fromSpace = scope.space.find((v) => v.key === key);
