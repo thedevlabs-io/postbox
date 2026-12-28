@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lookup, redactSecrets, referenced, secretValues, substitute } from "../src/core/vars";
+import { lookup, redactSecrets, secretValues, substitute } from "../src/core/vars";
 import type { Variable } from "../src/core/types";
 
 const v = (key: string, value: string, secret = false): Variable => ({ key, value, secret });
@@ -84,8 +84,4 @@ test("redaction never leaves the raw secret behind", () => {
 test("empty secret values are not redacted, which would replace everything", () => {
   const empty = { globals: [], space: [v("blank", "", true)] };
   assert.equal(redactSecrets("anything", secretValues(empty)), "anything");
-});
-
-test("referenced lists each name once", () => {
-  assert.deepEqual(referenced("{{a}}/{{b}}/{{a}}"), ["a", "b"]);
 });

@@ -5,12 +5,13 @@ import {
   emptyAuth,
   emptyBody,
   METHODS,
+  type KeyValue,
   type Method,
   type RequestDef,
   type Variable,
   type Workspace,
 } from "./types";
-import { referenced } from "./vars";
+import { withoutVariables } from "./vars";
 
 export const EXPORT_VERSION = 1;
 
@@ -31,24 +32,33 @@ function exportVariables(variables: Variable[]): Variable[] {
   return variables.map((v) => (v.secret ? { ...v, value: "" } : { ...v }));
 }
 
-/** These headers are credentials by definition. The Auth tab proposes the last one. */
-const CREDENTIAL_HEADERS = ["authorization", "proxy-authorization", "cookie", "x-api-key"];
+const AUTH_SCHEME = /^\s*[\w-]+\s+(?=\S)/;
+const COOKIE_NAMES = /(^|;)[^;=]+=(?=[^;\s])/g;
 
-const isCredentialHeader = (name: string): boolean =>
-  CREDENTIAL_HEADERS.includes(name.trim().toLowerCase());
+/** These headers are credentials by definition. The pattern is the part of the value that is none. */
+const CREDENTIAL_HEADERS = new Map<string, RegExp | string>([
+  ["authorization", AUTH_SCHEME],
+  ["proxy-authorization", AUTH_SCHEME],
+  ["cookie", COOKIE_NAMES],
+  ["x-api-key", ""],
+]);
 
-/** Without a {{variable}} in it, the text is the credential itself. */
-const isTypedIn = (value: string): boolean => value.trim() !== "" && referenced(value).length === 0;
+/** Whatever stands beside the {{variables}} of a credential, apart from separators, is a part of it. */
+const isTypedIn = (credential: string): boolean =>
+  /[^\s;,:.]/.test(withoutVariables(credential));
 
-const withoutTyped = (value: string): string => (isTypedIn(value) ? "" : value);
+const withoutTyped = (credential: string): string => (isTypedIn(credential) ? "" : credential);
+
+function isTypedHeader({ key, value }: KeyValue): boolean {
+  const harmless = CREDENTIAL_HEADERS.get(key.trim().toLowerCase());
+  return harmless !== undefined && isTypedIn(value.replace(harmless, ""));
+}
 
 function exportRequest(request: RequestDef): Omit<RequestDef, "id" | "spaceId"> {
   const { id: _id, spaceId: _spaceId, ...rest } = request;
   return {
     ...rest,
-    headers: rest.headers.map((row) =>
-      isCredentialHeader(row.key) ? { ...row, value: withoutTyped(row.value) } : row
-    ),
+    headers: rest.headers.map((row) => (isTypedHeader(row) ? { ...row, value: "" } : row)),
     // The tab keeps the fields of every auth kind, also of the ones that are not in use.
     auth: {
       ...rest.auth,
@@ -61,13 +71,9 @@ function exportRequest(request: RequestDef): Omit<RequestDef, "id" | "spaceId"> 
 
 /** The names of the requests whose typed credentials an export leaves out. */
 export function requestsWithTypedCredentials(workspace: Workspace): string[] {
-  const credentials = ({ auth, headers }: RequestDef): string[] => [
-    auth.token,
-    auth.username,
-    auth.password,
-    ...headers.filter((row) => isCredentialHeader(row.key)).map((row) => row.value),
-  ];
-  return workspace.requests.filter((r) => credentials(r).some(isTypedIn)).map((r) => r.name);
+  const hasTyped = ({ auth, headers }: RequestDef): boolean =>
+    [auth.token, auth.username, auth.password].some(isTypedIn) || headers.some(isTypedHeader);
+  return workspace.requests.filter(hasTyped).map((request) => request.name);
 }
 
 export function buildExport(workspace: Workspace, exportedAt: string): ExportFile {

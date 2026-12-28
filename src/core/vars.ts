@@ -112,15 +112,8 @@ export function redactSecrets(text: string, secrets: { key: string; value: strin
   return out;
 }
 
-/** Names referenced by a piece of text. */
-export function referenced(text: string): string[] {
-  const keys: string[] = [];
-  for (const match of text.matchAll(TOKEN)) {
-    if (!keys.includes(match[1])) {
-      keys.push(match[1]);
-    }
-  }
-  return keys;
+export function withoutVariables(text: string): string {
+  return text.replace(TOKEN, "");
 }
 
 /** `new URL()` percent-encodes the braces of a placeholder. This writes `{{name}}` back. */
