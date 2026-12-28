@@ -3,11 +3,14 @@
 
 import type { Variable } from "./types";
 
-const find = (variables: Variable[], key: string): Variable | undefined =>
-  variables.find((v) => v.key === key);
-
-/** Only what changed between `loaded` and `edited` replaces what is in `saved`. */
+/**
+ * Only what changed between `loaded` and `edited` replaces what is in `saved`.
+ * The page of the tab runs this function too, so it must not use anything outside of it.
+ */
 export function applyEdits(loaded: Variable[], edited: Variable[], saved: Variable[]): Variable[] {
+  // In the tab, a name can have spaces around it.
+  const find = (variables: Variable[], key: string): Variable | undefined =>
+    variables.find((v) => v.key.trim() === key.trim());
   const result: Variable[] = [];
   for (const variable of edited) {
     const before = find(loaded, variable.key);

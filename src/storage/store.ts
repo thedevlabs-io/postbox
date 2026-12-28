@@ -71,7 +71,12 @@ export class Store {
   }
 
   follow(onFailure: (err: unknown) => void): vscode.Disposable {
-    return vscode.Disposable.from(this.workspace.follow(onFailure), this.history.follow(onFailure));
+    return vscode.Disposable.from(
+      this.workspace.follow(onFailure),
+      this.history.follow(onFailure),
+      // A new value of a secret changes no file.
+      this.context.secrets.onDidChange(() => this.changed.fire())
+    );
   }
 
   /** Ids only need to be unique within this install, not globally. */

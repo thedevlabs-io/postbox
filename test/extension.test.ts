@@ -10,6 +10,7 @@ import type { AddressInfo } from "node:net";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setImmediate as allPromises } from "node:timers/promises";
 import type { ExtensionContext } from "vscode";
 import { activate } from "../src/extension";
 import type {
@@ -204,11 +205,78 @@ test("a variable that is removed in the tab after a save is gone", async () => {
   };
   const typed = [{ key: " base ", value: "https://api.example", secret: false }];
   const answer = await save([], typed);
-  assert.deepEqual(answer, { type: "saved", scopeId: GLOBAL_SCOPE, variables: typed });
-  assert.equal((await saved()).globals[0].key, "base");
+  const variables = [{ ...typed[0], key: "base" }];
+  assert.deepEqual(answer, { type: "saved", scopeId: GLOBAL_SCOPE, variables });
+  assert.deepEqual((await saved()).globals, variables);
 
   await save(answer.variables, []);
   assert.deepEqual((await saved()).globals, []);
+});
+
+test("an open Variables tab is told what another window saves", async () => {
+  await activate(context);
+  await commands.executeCommand("postbox.editGlobals");
+  const [tab] = tabs;
+  const otherWindow = new Store(context);
+  const save = (value: string) =>
+    otherWindow.setVariables(GLOBAL_SCOPE, () => [{ key: "token", value, secret: true }]);
+  const told = (value: string): Message => ({
+    type: "saved",
+    scopeId: GLOBAL_SCOPE,
+    variables: [{ key: "token", value, secret: true }],
+  });
+
+  await save("s3cret");
+  let next = tab.next();
+  fileChanged(workspaceFile());
+  assert.deepEqual(await next, told("s3cret"));
+
+  // Only the keychain changes now, and no file.
+  next = tab.next();
+  await save("n3w");
+  assert.deepEqual(await next, told("n3w"));
+});
+
+test("a Variables tab that starts again in a window of its own is told what is saved", async () => {
+  await activate(context);
+  await commands.executeCommand("postbox.editGlobals");
+  const [tab] = tabs;
+  const next = tab.next();
+  tab.send({ type: "ready" });
+  assert.deepEqual(await next, { type: "saved", scopeId: GLOBAL_SCOPE, variables: [] });
+
+  // A closed tab throws when it is told something.
+  tab.send({ type: "ready" });
+  tab.dispose();
+  await allPromises();
+});
+
+test("the last thing that a Variables tab is told is the newest", async () => {
+  await activate(context);
+  const otherWindow = new Store(context);
+  const secrets = Array.from({ length: 20 }, (_, i) => ({ key: `k${i}`, value: "v", secret: true }));
+  await otherWindow.setVariables(GLOBAL_SCOPE, () => secrets);
+  await settled();
+  await commands.executeCommand("postbox.editGlobals");
+  await otherWindow.setVariables(GLOBAL_SCOPE, () => []);
+
+  // The first answer needs 20 values from the keychain, and the second one none.
+  tabs[0].send({ type: "ready" });
+  fileChanged(workspaceFile());
+  await allPromises();
+  assert.deepEqual(tabs[0].posted.at(-1)?.variables, []);
+});
+
+test("the Variables tab of a deleted space keeps its rows", async () => {
+  await firstRun();
+  const spaceId = (await saved()).spaces[0].id;
+  await commands.executeCommand("postbox.editVariables", { spaceId });
+  const tab = tabs[1];
+  assert.equal(tab.title, "Variables — Billing");
+  await new Store(context).deleteSpace(spaceId);
+  await settled();
+  await allPromises();
+  assert.deepEqual(tab.posted, []);
 });
 
 test("a Variables tab that can't save says so, and its edits stay unsaved", async () => {

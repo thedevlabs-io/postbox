@@ -45,6 +45,10 @@ export function openVariables(store: Store, scopeId: string): Promise<void> {
   return VariablesPanel.show(variablesHost(store), scopeId);
 }
 
+export function refreshVariables(store: Store): void {
+  VariablesPanel.refresh(variablesHost(store));
+}
+
 /** After an import, land the user on the first scope that still has a blank secret. */
 export async function fillMissingSecrets(store: Store): Promise<void> {
   for (const scopeId of [GLOBAL_SCOPE, ...store.spaces.map((s) => s.id)]) {

@@ -16,8 +16,9 @@ export class Disposable {
 export class EventEmitter<T> {
   private readonly listeners: ((event: T) => unknown)[] = [];
 
-  readonly event = (listener: (event: T) => unknown): void => {
+  readonly event = (listener: (event: T) => unknown): Disposable => {
     this.listeners.push(listener);
+    return new Disposable(() => this.listeners.splice(this.listeners.indexOf(listener), 1));
   };
 
   fire(event: T): void {
@@ -195,13 +196,19 @@ export const workspace = {
 /** One install of the extension. Windows that share the folder share the saved requests. */
 export function install(folder: string): ExtensionContext {
   const secrets = new Map<string, string>();
+  const secretChanged = new EventEmitter<{ key: string }>();
   const state = new Map<string, unknown>();
   const context = {
     globalStorageUri: Uri.file(folder),
     secrets: {
       get: (key: string) => Promise.resolve(secrets.get(key)),
-      store: (key: string, value: string) => Promise.resolve(void secrets.set(key, value)),
-      delete: (key: string) => Promise.resolve(void secrets.delete(key)),
+      store: (key: string, value: string) => {
+        secrets.set(key, value);
+        return Promise.resolve(secretChanged.fire({ key }));
+      },
+      delete: (key: string) =>
+        Promise.resolve(secrets.delete(key) && secretChanged.fire({ key })),
+      onDidChange: secretChanged.event,
     },
     globalState: {
       get: (key: string) => state.get(key),
