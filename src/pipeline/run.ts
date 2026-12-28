@@ -4,7 +4,7 @@
 import * as vscode from "vscode";
 import { buildPair } from "../core/request";
 import { failureOf, send } from "../core/send";
-import { redactSecrets, secretValues } from "../core/vars";
+import { redactor } from "../core/redact";
 import type { HistoryEntry, RequestDef } from "../core/types";
 import type { Store } from "../storage/store";
 import { reasonOf, showFailure } from "../ui/failure";
@@ -43,8 +43,7 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
   const timeoutMs = config.get<number>("postbox.request.timeoutMs", 30000);
   const keepBody = config.get<boolean>("postbox.history.storeResponseBodies", true);
 
-  const secrets = secretValues(scope);
-  const scrub = (text: string): string => redactSecrets(text, secrets);
+  const scrub = redactor(scope);
   const entry: HistoryEntry = {
     id: store.newHistoryId(),
     at: Date.now(),

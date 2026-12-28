@@ -226,7 +226,7 @@ test("a failed call says why, and leaves nothing of a secret in the history", as
   };
   assert.match(String(await failureOfCall({ url: "{{base}}/users" })), /connect ECONNREFUSED/);
   const auth = { ...request.auth, kind: "bearer" as const, token: "{{token}}x" };
-  assert.match(String(await failureOfCall({ url: address, auth })), /"Bearer {{token}}x" is an invalid header/);
+  assert.match(String(await failureOfCall({ url: address, auth })), /"Bearer {{token}}\s+x" is an invalid header/);
 
   await settled();
   const history = await readFile(join(folder, "history.json"), "utf8");
