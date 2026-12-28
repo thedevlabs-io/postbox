@@ -153,14 +153,47 @@ test("a save that breaks off leaves the last saved file whole", async (t) => {
   assert.deepEqual((await saved()).spaces.map((space) => space.name), ["Billing"]);
 });
 
-test("a file that another program holds for a moment is saved all the same", async (t) => {
-  const locked = Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" });
-  const refuse = () => {
-    throw locked;
-  };
-  t.mock.method(fs, "renameSync", refuse, { times: 2 });
+test("a save puts new files in place, and writes into neither of the old ones", async () => {
+  const files = () =>
+    Promise.all(["workspace.json", "workspace.backup.json"].map(async (name) => (await lstat(file(name))).ino));
   await first.addSpace("Billing");
+  const before = await files();
+  await first.addSpace("Internal");
+  (await files()).forEach((now, i) => assert.notEqual(now, before[i]));
+});
+
+const locked = Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" });
+
+test("a file that another program holds for a moment is saved all the same", async (t) => {
+  const refused = new Set<string>();
+  const { renameSync } = fs;
+  t.mock.method(fs, "renameSync", (from: string, to: string) => {
+    if (!refused.has(to)) {
+      refused.add(to);
+      throw locked;
+    }
+    renameSync(from, to);
+  });
+  await first.addSpace("Billing");
+  assert.deepEqual([...refused], [file("workspace.json"), file("workspace.backup.json")]);
+  const backup = await readFile(file("workspace.backup.json"), "utf8");
+  assert.equal(await readFile(file("workspace.json"), "utf8"), backup);
+  assert.match(backup, /Billing/);
+});
+
+test("a backup that can't be put in place is told, and what was saved shows all the same", async (t) => {
+  const { renameSync } = fs;
+  t.mock.method(fs, "renameSync", (from: string, to: string) => {
+    if (to === file("workspace.backup.json")) {
+      throw locked;
+    }
+    renameSync(from, to);
+  });
+  const shown: number[] = [];
+  first.onDidChange(() => shown.push(first.spaces.length));
+  await assert.rejects(first.addSpace("Billing"), /EPERM/);
   assert.equal((await saved()).spaces.length, 1);
+  assert.deepEqual(shown, [1]);
 });
 
 test("a file that disappears comes back, whether a window is open or not", async () => {

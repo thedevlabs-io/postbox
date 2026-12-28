@@ -3,15 +3,16 @@
 
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { ExtensionContext } from "vscode";
 import type { HistoryEntry, RequestDef, Variable, Workspace } from "../src/core/types";
 import { SharedFile, UnreadableFile } from "../src/storage/sharedFile";
 import { GLOBAL_SCOPE, Store } from "../src/storage/store";
 import { OldWindow } from "./support/oldWindow";
-import { fileChanged, install } from "./support/vscode";
+import { fileChanged, install, workspace, type Uri } from "./support/vscode";
 
 let folder: string;
 let context: ExtensionContext;
@@ -194,6 +195,42 @@ test("the calls of both windows stay, until someone clears the history", async (
 
   await old.save((memory) => memory.splice(0));
   assert.deepEqual(await ids(), []);
+});
+
+test("a crash at any step of a save leaves everything that was saved before it", async (t) => {
+  const old = await openOld();
+  const store = await open();
+  const { writeFile: write } = workspace.fs;
+  const { renameSync: swap } = fs;
+  const steps: string[] = [];
+  let left = 0;
+  const step = (name: string): void => {
+    steps.push(name);
+    assert.ok(left-- > 0, "the window died");
+  };
+  t.mock.method(workspace.fs, "writeFile", async (uri: Uri, content: Uint8Array) => {
+    await write(uri, content.slice(0, 20));
+    step("write");
+    await write(uri, content);
+  });
+  t.mock.method(fs, "renameSync", (from: string, to: string) => {
+    step(`swap ${basename(to)}`);
+    swap(from, to);
+  });
+  for (let crash = 0; crash < 4; crash++) {
+    left = Infinity;
+    await store.load();
+    await type(store, "orders", `/saved/${crash}`);
+    left = crash;
+    steps.length = 0;
+    await assert.rejects(type(store, "orders", "/last key"), /died/);
+    await typeInOld(old, "users", `/typed-there/${crash}`);
+    left = Infinity;
+    const [users, orders] = await requests();
+    assert.equal(users, `users /typed-there/${crash}`);
+    assert.ok([`orders /saved/${crash}`, "orders /last key"].includes(orders), orders);
+  }
+  assert.deepEqual(steps.slice(0, 3), ["write", "write", "swap workspace.json"]);
 });
 
 test("a backup that can't be read is reported, because an old window has written over the rest", async () => {

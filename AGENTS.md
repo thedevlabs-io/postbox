@@ -31,6 +31,7 @@ src/
     variableEdits.ts merges the edits of a Variables tab into what is saved by now
     olderVersion.ts takes over what a window that still runs version 0.2.0 saves
   storage/
+    atomicFile.ts   one text file that is only replaced as a whole
     sharedFile.ts   one JSON file that every window reads and writes, with a backup beside it
     store.ts        workspace.json + history.json in globalStorage; secrets in SecretStorage
   ui/

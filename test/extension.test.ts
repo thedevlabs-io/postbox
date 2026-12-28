@@ -131,7 +131,8 @@ test("one save takes along every key that was typed until its turn", async (t) =
   }
   await settled();
   assert.equal((await saved()).requests[0].url, typed);
-  assert.equal(saves.mock.callCount(), 1);
+  const ofTheFile = saves.mock.calls.filter((call) => call.arguments[1] === workspaceFile());
+  assert.equal(ofTheFile.length, 1);
 });
 
 test("an open tab follows what another window saves, and closes when it deletes the request", async () => {

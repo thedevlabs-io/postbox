@@ -1,11 +1,10 @@
 // ABOUTME: One JSON file in the global storage, shared by every open VS Code window, with a backup beside it.
 // ABOUTME: Each change starts from what is on disk, and a file that can't be read is never written over.
 
-import { randomUUID } from "node:crypto";
-import { lstatSync, readFileSync, readlinkSync, renameSync, writeFileSync } from "node:fs";
-import { basename, dirname, resolve } from "node:path";
+import { basename, dirname } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import * as vscode from "vscode";
+import { AtomicFile } from "./atomicFile";
 
 export class UnreadableFile extends Error {
   constructor(
@@ -17,24 +16,6 @@ export class UnreadableFile extends Error {
       `The file can't be read, so it was left as it is. Repair or remove it, then refresh the Spaces view: ${file.fsPath} (${reason})`
     );
   }
-}
-
-/** Only a file that does not exist is empty. Every other failure is an error. */
-function readText(uri: vscode.Uri): string | undefined {
-  try {
-    return new TextDecoder().decode(readFileSync(uri.fsPath));
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-      return undefined;
-    }
-    throw err;
-  }
-}
-
-/** A link, for example into a synced folder, has to stay a link. So the file behind it is replaced. */
-function behindLink(path: string): string {
-  const isLink = lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink();
-  return isLink ? behindLink(resolve(dirname(path), readlinkSync(path))) : path;
 }
 
 /**
@@ -76,11 +57,9 @@ const LAST_LINE_BREAK = "\n";
 const QUIET_MS = 1000;
 
 export class SharedFile<T> {
-  private readonly uri: vscode.Uri;
+  private readonly file: AtomicFile;
   /** What was saved last. Version 0.2.0 does not know this file, so it can't write over it. */
-  private readonly backup: vscode.Uri;
-  /** Each save is written here first. No two windows may share it. */
-  private readonly draft: vscode.Uri;
+  private readonly backup: AtomicFile;
   private current: T;
   /** The text behind `current`. Another text on disk means that another window saved. */
   private text: string | undefined;
@@ -100,10 +79,8 @@ export class SharedFile<T> {
     name: string,
     private readonly format: Format<T>
   ) {
-    const path = behindLink(vscode.Uri.joinPath(folder, `${name}.json`).fsPath);
-    this.uri = vscode.Uri.file(path);
-    this.draft = vscode.Uri.file(`${path}.${randomUUID()}.tmp`);
-    this.backup = vscode.Uri.joinPath(folder, `${name}.backup.json`);
+    this.file = new AtomicFile(folder, `${name}.json`);
+    this.backup = new AtomicFile(folder, `${name}.backup.json`);
     this.current = format.revive(undefined);
   }
 
@@ -130,19 +107,17 @@ export class SharedFile<T> {
   /** Start over, also when the file can't be read. */
   replace(value: T): Promise<void> {
     return this.inTurn(async () => {
-      const text = await this.writeDraft(value);
-      await patiently(() => this.swapIn());
-      this.accept(value, text);
+      const text = await this.writeDrafts(value);
+      await patiently(() => this.file.swapIn());
+      await this.accept(value, text);
     });
   }
 
   /** Read again whenever another window saves. */
   follow(onFailure: (err: unknown) => void): vscode.Disposable {
+    const { fsPath } = this.file.uri;
     const watcher = vscode.workspace.createFileSystemWatcher(
-      new vscode.RelativePattern(
-        vscode.Uri.file(dirname(this.uri.fsPath)),
-        basename(this.uri.fsPath)
-      )
+      new vscode.RelativePattern(vscode.Uri.file(dirname(fsPath)), basename(fsPath))
     );
     let quiet: NodeJS.Timeout | undefined;
     const read = (): void => {
@@ -175,7 +150,7 @@ export class SharedFile<T> {
     try {
       await patiently(() => this.load());
     } catch (err) {
-      throw err instanceof UnreadableFile ? err : new UnreadableFile(this.uri, err);
+      throw err instanceof UnreadableFile ? err : new UnreadableFile(this.file.uri, err);
     }
     if (this.current !== before) {
       this.changedElsewhere.fire(before);
@@ -185,7 +160,7 @@ export class SharedFile<T> {
   }
 
   private load(): void {
-    const text = readText(this.uri);
+    const text = this.file.read();
     if (text !== undefined && text === this.text) {
       return;
     }
@@ -202,10 +177,10 @@ export class SharedFile<T> {
 
   private readBackup(): T | undefined {
     try {
-      const text = readText(this.backup);
+      const text = this.backup.read();
       return text === undefined ? undefined : this.format.revive(JSON.parse(text));
     } catch (err) {
-      throw new UnreadableFile(this.backup, err);
+      throw new UnreadableFile(this.backup.uri, err);
     }
   }
 
@@ -216,11 +191,11 @@ export class SharedFile<T> {
       return;
     }
     const next = this.format.stamp(edited, this.current);
-    const text = await this.writeDraft(next);
+    const text = await this.writeDrafts(next);
     if (!(await patiently(() => this.swapInUnlessOutdated()))) {
       return this.apply(edit);
     }
-    this.accept(next, text);
+    await this.accept(next, text);
   }
 
   /**
@@ -228,29 +203,32 @@ export class SharedFile<T> {
    * the swap are one synchronous step, which leaves it only microseconds to come between.
    */
   private swapInUnlessOutdated(): boolean {
-    if (readText(this.uri) !== this.text) {
+    if (this.file.read() !== this.text) {
       return false;
     }
-    this.swapIn();
+    this.file.swapIn();
     return true;
   }
 
-  private async writeDraft(value: T): Promise<string> {
+  private async writeDrafts(value: T): Promise<string> {
     const text = JSON.stringify(value, null, 2) + LAST_LINE_BREAK;
-    await vscode.workspace.fs.writeFile(this.draft, new TextEncoder().encode(text));
+    await this.file.writeDraft(text);
+    await this.backup.writeDraft(text);
     return text;
   }
 
-  /** The rename swaps the files in one step, so a crash or another window never meets half a file. */
-  private swapIn(): void {
-    renameSync(this.draft.fsPath, this.uri.fsPath);
-  }
-
-  private accept(value: T, text: string): void {
+  /**
+   * The backup follows the file at once, because its draft is ready. A crash between the
+   * two would cost the last save if an old window writes next.
+   */
+  private async accept(value: T, text: string): Promise<void> {
     this.text = text;
     this.current = value;
     this.isAhead = false;
-    this.changed.fire();
-    writeFileSync(this.backup.fsPath, text);
+    try {
+      await patiently(() => this.backup.swapIn());
+    } finally {
+      this.changed.fire();
+    }
   }
 }
