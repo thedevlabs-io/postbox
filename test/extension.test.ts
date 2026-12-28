@@ -33,7 +33,12 @@ beforeEach(async () => {
   [...tabs].forEach((tab) => tab.dispose());
   answers.length = shown.length = 0;
 });
-afterEach(() => rm(folder, { recursive: true }));
+/** What VS Code does when a window closes. A save that is still on its way must not end in the next test. */
+afterEach(async () => {
+  await settled();
+  context.subscriptions.forEach((subscription) => void subscription.dispose());
+  await rm(folder, { recursive: true });
+});
 
 const workspaceFile = (): string => join(folder, "workspace.json");
 const saved = async (): Promise<Workspace> =>
