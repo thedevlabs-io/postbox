@@ -9,6 +9,9 @@ AGENTS.md
 CLAUDE.md
 CLAUDE.local.md
 
+# scripts/make-icon.py draws the icon after this file. Nothing loads it.
+media/logo.svg
+
 # Source & build tooling — the bundled dist/extension.js is what ships.
 src/
 test/
