@@ -103,6 +103,9 @@ nobody runs 0.2.0 any more.
 
 - Source files start with a 2-line `ABOUTME:` comment.
 - **No runtime dependencies** — only dev tooling. Node's `fetch` does the HTTP.
+- `package.json` has one `overrides` entry: `@vscode/vsce` gets minimatch 11, because
+  minimatch 10 has a known vulnerability without a fix. Remove the entry once vsce
+  itself asks for version 11. The development tools need Node 22 or later.
 - Comments earn their place: a non-obvious *why*, an invariant, or a boundary.
   No narration of what the next line does.
 - `npm run lint` (type-aware ESLint) and `npm test` must pass;
