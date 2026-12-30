@@ -2,7 +2,7 @@
 // ABOUTME: Only the parts near the visible ones get their colours, so a large answer opens at once.
 
 import { textOf, type Line, type Piece } from "../../core/pretty";
-import { h, icon } from "../dom";
+import { bringIntoView, h, icon } from "../dom";
 
 const LINES_PER_PART = 100;
 /** One line can be the whole answer. Its colours would need an element for each piece. */
@@ -31,7 +31,7 @@ export class CodeView {
   private readonly nearby: IntersectionObserver;
 
   /** `scroller` is what scrolls the lines. Without one it is the window. */
-  constructor(scroller?: HTMLElement) {
+  constructor(private readonly scroller?: HTMLElement) {
     this.nearby = new IntersectionObserver(
       (entries) => {
         for (const { isIntersecting, target } of entries) {
@@ -107,7 +107,12 @@ export class CodeView {
     if (part) {
       this.colour(part);
       this.repaint();
-      part.element.querySelector(".current")?.scrollIntoView({ block: "center" });
+      const found = part.element.querySelector(".current");
+      if (found && this.scroller) {
+        // A part that was never in view has only a guessed height, so its place moves once.
+        bringIntoView(part.element, this.scroller, true);
+        bringIntoView(found, this.scroller, true);
+      }
     }
   }
 

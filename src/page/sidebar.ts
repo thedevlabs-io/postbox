@@ -73,7 +73,7 @@ function render(): void {
       emptyState(
         "No collections yet",
         "A collection holds requests that belong together, and the variables that they use.",
-        button("Create a collection", () => act("newCollection"))
+        button("Create a collection", () => act("newCollection"), { class: "primary" })
       )
     );
   }
@@ -97,6 +97,9 @@ selectTab(kept.mode);
 el("new").addEventListener("click", (event) => {
   event.stopPropagation();
   openMenu(el("new"));
+  // When the menu closes, the page gets the focus back, but not the button.
+  const back = (): void => void (document.activeElement === document.body && el("new").focus());
+  window.addEventListener("focus", back, { once: true });
 });
 el("import").addEventListener("click", () => act("import"));
 el("clear").addEventListener("click", () => act("clearHistory"));

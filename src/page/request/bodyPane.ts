@@ -60,7 +60,7 @@ export class BodyPane implements Part {
     const unknown = this.editor.variables.unknownIn(body.text);
     const names = unknown.map((name) => `{{${name}}}`).join(", ");
     const note = el("body-note");
-    note.textContent = this.failure || (names && `Not defined: ${names}`);
+    note.textContent = this.failure || (names && `No value for: ${names}`);
     note.classList.toggle("bad", note.textContent !== "");
     const bytes = new TextEncoder().encode(body.text).length;
     el("body-size").textContent = bytes > 0 ? formatBytes(bytes) : "";

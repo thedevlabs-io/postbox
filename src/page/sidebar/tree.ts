@@ -1,7 +1,7 @@
 // ABOUTME: A tree with the keyboard of VS Code's own: arrows, Home, End, Enter, and typing the first letters.
 // ABOUTME: Its rows come from nodes.ts. The menu of a row is VS Code's, opened by right click, "…" or Shift+F10.
 
-import { h, icon, iconButton } from "../dom";
+import { bringIntoView, h, icon, iconButton } from "../dom";
 
 export interface TreeNode {
   id: string;
@@ -43,6 +43,7 @@ export class Tree {
   /** While something is filtered, every folder with a result is open. */
   private isFiltered = false;
   private currentId: string | undefined;
+  private hadFocus = false;
   private typed = "";
   private typedAt = 0;
 
@@ -64,6 +65,19 @@ export class Tree {
       const item = this.itemOf(target);
       if (item) {
         this.setCurrent(item);
+        this.hadFocus = true;
+      }
+    });
+    host.addEventListener("focusout", ({ relatedTarget }) => {
+      // Without a next one the page itself lost the focus, for example to the menu of a row.
+      if (relatedTarget) {
+        this.hadFocus = false;
+      }
+    });
+    // When the menu closes, VS Code gives the focus back to the page, but not to the row.
+    window.addEventListener("focus", () => {
+      if (this.hadFocus && document.activeElement === document.body) {
+        this.focus(this.current);
       }
     });
   }
@@ -71,6 +85,7 @@ export class Tree {
   render(name: string, nodes: TreeNode[], isFiltered: boolean): void {
     const hadFocus = this.host.contains(document.activeElement);
     const { scrollTop } = this.host;
+    const before = this.visible.findIndex((item) => item.dataset.id === this.currentId);
     this.nodes = nodes;
     this.isFiltered = isFiltered;
     this.host.replaceChildren(
@@ -80,6 +95,8 @@ export class Tree {
     const items = this.visible;
     const current =
       items.find((item) => item.dataset.id === this.currentId) ??
+      // The row is gone, so the one that took its place is next.
+      items[Math.min(before, items.length - 1)] ??
       items.find((item) => item.ariaSelected === "true") ??
       items.at(0);
     if (current) {
@@ -99,7 +116,7 @@ export class Tree {
     const item = this.visible.find((one) => one.dataset.id === id);
     if (item) {
       this.setCurrent(item);
-      item.scrollIntoView({ block: "nearest" });
+      this.show(item);
     }
   }
 
@@ -149,6 +166,10 @@ export class Tree {
     return (target as Element | null)?.closest<HTMLElement>("[role=treeitem]") ?? undefined;
   }
 
+  private get current(): HTMLElement | undefined {
+    return this.visible.find((item) => item.tabIndex === 0);
+  }
+
   private get visible(): HTMLElement[] {
     return [...this.host.querySelectorAll<HTMLElement>("[role=treeitem]")].filter((item) => !item.closest("[hidden]"));
   }
@@ -166,8 +187,13 @@ export class Tree {
   private focus(item: HTMLElement | undefined): void {
     if (item) {
       item.focus({ preventScroll: true });
-      item.querySelector(".row")?.scrollIntoView({ block: "nearest" });
+      this.show(item);
     }
+  }
+
+  /** Its own row, and not all that is in a folder. */
+  private show(item: HTMLElement): void {
+    bringIntoView(item.querySelector(".row") ?? item, this.host);
   }
 
   private activate(item: HTMLElement): void {

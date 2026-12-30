@@ -10,6 +10,7 @@ import {
   uniqueName,
 } from "../core/portability";
 import type { Store } from "../storage/store";
+import { suggestFile } from "./suggestFile";
 import { fillMissingSecrets } from "./variables";
 
 /** Export everything, or a single space when one is named. */
@@ -25,7 +26,7 @@ export async function exportSpaces(store: Store, spaceId?: string): Promise<void
   const target = await vscode.window.showSaveDialog({
     title: only ? `Export "${only.name}"` : "Export Postbox collections",
     filters: { JSON: ["json"] },
-    defaultUri: vscode.Uri.file(fileName),
+    defaultUri: suggestFile(fileName),
   });
   if (!target) {
     return;

@@ -101,16 +101,18 @@ function asMethod(value: unknown): Method {
   return METHODS.includes(value as Method) ? (value as Method) : "GET";
 }
 
+const isCount = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 1;
+
 function asSettings(value: unknown): { settings?: CallSettings } {
   const raw = (value ?? {}) as Record<string, unknown>;
   const settings: CallSettings = {};
-  if (typeof raw.timeoutMs === "number") {
+  if (isCount(raw.timeoutMs)) {
     settings.timeoutMs = raw.timeoutMs;
   }
   if (raw.followRedirects === false) {
     settings.followRedirects = false;
   }
-  if (typeof raw.maxRedirects === "number") {
+  if (isCount(raw.maxRedirects)) {
     settings.maxRedirects = raw.maxRedirects;
   }
   return Object.keys(settings).length > 0 ? { settings } : {};

@@ -27,6 +27,8 @@ export class Store {
   private readonly history: SharedFile<HistoryEntry[]>;
   private readonly secrets: Secrets;
   private counter = 0;
+  /** The secrets without a value here, as `scopeId/key`. */
+  private blank = new Set<string>();
 
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChange = this.changed.event;
@@ -68,6 +70,24 @@ export class Store {
     } finally {
       await this.history.restore();
     }
+    await this.findBlankSecrets();
+  }
+
+  /** Only to show it. A call looks for itself, so a storage that can't be read is told there. */
+  private async findBlankSecrets(): Promise<void> {
+    const blank = new Set<string>();
+    try {
+      for (const scopeId of [GLOBAL_SCOPE, ...this.spaces.map(({ id }) => id)]) {
+        const variables = await this.withSecrets(scopeId);
+        variables.filter((v) => v.secret && v.value === "").forEach((v) => blank.add(`${scopeId}/${v.key}`));
+      }
+    } catch {
+      return;
+    }
+    if (!isDeepStrictEqual(blank, this.blank)) {
+      this.blank = blank;
+      this.changed.fire();
+    }
   }
 
   removeOldDrafts(): void {
@@ -80,7 +100,10 @@ export class Store {
       this.workspace.follow(onFailure),
       this.history.follow(onFailure),
       // A new value of a secret changes no file.
-      this.context.secrets.onDidChange(() => this.changed.fire())
+      this.context.secrets.onDidChange(() => {
+        this.changed.fire();
+        void this.findBlankSecrets();
+      })
     );
   }
 
@@ -211,10 +234,10 @@ export class Store {
 
   /** For the request tabs. A secret has no value here: nothing in this reads the keychain. */
   variablesFor(spaceId: string): KnownVariable[] {
-    return knownVariables({
-      space: this.variablesIn(spaceId),
-      globals: this.variablesIn(GLOBAL_SCOPE),
-    });
+    return knownVariables(
+      { space: this.variablesIn(spaceId), globals: this.variablesIn(GLOBAL_SCOPE) },
+      (key, isGlobal) => this.blank.has(`${isGlobal ? GLOBAL_SCOPE : spaceId}/${key}`)
+    );
   }
 
   get view(): View {
@@ -226,8 +249,8 @@ export class Store {
   }
 
   /** Save variables for a space (or the globals). `edit` gets the ones that are saved now. */
-  setVariables(scopeId: string, edit: (saved: Variable[]) => Variable[]): Promise<void> {
-    return this.workspace.change(async (saved) => {
+  async setVariables(scopeId: string, edit: (saved: Variable[]) => Variable[]): Promise<void> {
+    await this.workspace.change(async (saved) => {
       if (scopeId !== GLOBAL_SCOPE && !this.space(scopeId)) {
         throw new Error("The collection no longer exists.");
       }
@@ -240,6 +263,7 @@ export class Store {
         spaces: saved.spaces.map((s) => (s.id === scopeId ? { ...s, variables } : s)),
       };
     });
+    await this.findBlankSecrets();
   }
 
   /** Secret values are blanked in what is returned, so the file on disk never holds one. */

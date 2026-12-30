@@ -1,4 +1,4 @@
-// ABOUTME: The values of secret variables. They are in the keychain and in no file.
+// ABOUTME: The values of secret variables. They are in VS Code's secret storage and in no file.
 // ABOUTME: Each has a backup there, because a window with version 0.2.0 saves its old copies over them.
 
 import type { SecretStorage } from "vscode";
@@ -17,6 +17,19 @@ interface Backup {
   known: string[];
 }
 
+interface Entry {
+  /** An empty text when there is none. */
+  saved: string;
+  backup?: Backup;
+}
+
+const valueOf = ({ saved, backup }: Entry): string =>
+  backup?.known.includes(markOf(saved)) ? backup.value : saved;
+
+/**
+ * On a desktop the storage is the keychain of the OS. In a browser it can belong to that one
+ * browser, so another one finds the variable in the file and no value for it here.
+ */
 export class Secrets {
   constructor(private readonly keychain: SecretStorage) {}
 
@@ -25,13 +38,17 @@ export class Secrets {
    * was opened. So a value that was here before is an old copy. Only a new one is an edit.
    */
   async read(scopeId: string, key: string): Promise<string> {
-    const { saved, backup } = await this.load(scopeId, key);
-    return backup?.known.includes(markOf(saved)) ? backup.value : saved;
+    return valueOf(await this.load(scopeId, key));
   }
 
   async save(scopeId: string, key: string, value: string): Promise<void> {
-    const { saved, backup } = await this.load(scopeId, key);
+    const entry = await this.load(scopeId, key);
+    const { saved, backup } = entry;
     if (saved === value && backup?.value === value) {
+      return;
+    }
+    // Nobody emptied it: there was no value to show. So whatever is left of it stays.
+    if (value === "" && valueOf(entry) === "") {
       return;
     }
     const known = new Set([...(backup?.known ?? []), markOf(saved), markOf(value)]);
@@ -48,7 +65,7 @@ export class Secrets {
     await this.keychain.delete(backupNameOf(scopeId, key));
   }
 
-  private async load(scopeId: string, key: string): Promise<{ saved: string; backup?: Backup }> {
+  private async load(scopeId: string, key: string): Promise<Entry> {
     const saved = (await this.keychain.get(nameOf(scopeId, key))) ?? "";
     const backup = await this.keychain.get(backupNameOf(scopeId, key));
     return { saved, backup: backup === undefined ? undefined : (JSON.parse(backup) as Backup) };

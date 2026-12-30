@@ -2,7 +2,8 @@
 // ABOUTME: The one place a live secret exists in memory; everything stored here is the safe twin.
 
 import * as vscode from "vscode";
-import { buildPair } from "../core/request";
+import { buildPair, namesIn } from "../core/request";
+import { blankSecrets } from "../core/vars";
 import { failureOf, send, sendOptions } from "../core/send";
 import { redactor } from "../core/redact";
 import type { HistoryEntry, RequestDef, ResponseSummary } from "../core/types";
@@ -58,7 +59,16 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
   try {
     scope = await store.scopeFor(request.spaceId);
   } catch (err) {
-    report(`Couldn't read variables from the keychain: ${reasonOf(err)}`);
+    report(`Couldn't read the secret variables: ${reasonOf(err)}`);
+    return;
+  }
+
+  const blank = blankSecrets(namesIn(request), scope).map((name) => `{{${name}}}`);
+  if (blank.length > 0) {
+    report(
+      `Not sent, because there is no value here for the secret ${blank.join(", ")}. Enter it again under Variables. ` +
+        "A secret is kept in VS Code's secret storage, and does not come along to another computer or browser."
+    );
     return;
   }
 

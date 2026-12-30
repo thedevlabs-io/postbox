@@ -5,12 +5,13 @@ import * as vscode from "vscode";
 import { contentTypeIn, fileNameFor } from "../core/bodyType";
 import { redactBytes } from "../core/redact";
 import type { ReceivedAnswer } from "../ui/requestPanel";
+import { suggestFile } from "./suggestFile";
 
 export async function saveResponse({ bytes, scrub, headers }: ReceivedAnswer): Promise<void> {
   const start = bytes.subarray(0, 100).toString();
   const target = await vscode.window.showSaveDialog({
     title: "Save the response body",
-    defaultUri: vscode.Uri.file(fileNameFor(contentTypeIn(headers), start)),
+    defaultUri: suggestFile(fileNameFor(contentTypeIn(headers), start)),
   });
   if (!target) {
     return;

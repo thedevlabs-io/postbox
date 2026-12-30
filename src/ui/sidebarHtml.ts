@@ -42,9 +42,10 @@ const styles = /* css */ `
   .request .row { padding-left: 14px; }
   .none { padding: 4px 8px 4px 28px; color: var(--muted); font-size: 12px; }
 
-  /* They take the place of the status, so a name has all of the width until then. */
-  .row .tools { flex: none; display: none; }
-  .row:hover .tools, [role="treeitem"]:focus > .row .tools, .row .tools:focus-within { display: flex; }
+  /* They take the place of the status, so a name has all of the width until then. Not with
+     display: none, because Tab could not go from the row to a button in it. */
+  .row .tools { flex: none; display: flex; width: 0; margin-left: -6px; overflow: hidden; opacity: 0; }
+  .row:hover .tools, [role="treeitem"]:focus > .row .tools, .row .tools:focus-within { width: auto; margin-left: 0; overflow: visible; opacity: 1; }
   .row:hover .meta, [role="treeitem"]:focus > .row .meta, .row:focus-within .meta { display: none; }
   .row .tools button { width: 24px; min-height: 24px; }
 
@@ -58,7 +59,7 @@ const styles = /* css */ `
 const body = /* html */ `
   <div class="top">
     <div class="group">
-      <button class="primary" id="new" aria-haspopup="menu"
+      <button id="new" aria-haspopup="menu"
         data-vscode-context='{"webviewSection":"new","preventDefaultContextMenuItems":true}'>New</button>
       <button id="import">Import</button>
     </div>

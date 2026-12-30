@@ -25,8 +25,14 @@ export class Variables {
     document.querySelectorAll(".var-field input").forEach((input) => this.paints.get(input)?.());
   }
 
+  /** The names in it that are not defined, or are a secret without a value here. */
   unknownIn(text: string): string[] {
-    return namesIn(text).filter((name) => !this.known.has(name));
+    return namesIn(text).filter((name) => !this.hasValue(name));
+  }
+
+  private hasValue(name: string): boolean {
+    const known = this.known.get(name);
+    return known !== undefined && !known.isBlank;
   }
 
   /** Puts `input` into a frame that colours its text. Call `paint` after setting its value. */
@@ -41,7 +47,7 @@ export class Variables {
       const pieces: (Node | string)[] = [];
       let at = 0;
       for (const match of input.value.matchAll(TOKEN)) {
-        const isKnown = this.known.has(match[1]);
+        const isKnown = this.hasValue(match[1]);
         const variable = h("span", { class: isKnown ? "var-known" : "var-unknown", attributes: { "data-name": match[1] } }, match[0]);
         pieces.push(input.value.slice(at, match.index), variable);
         at = match.index + match[0].length;
@@ -119,9 +125,12 @@ export class Variables {
   }
 }
 
-function valueOf({ isSecret, value }: KnownVariable): Node | string {
+function valueOf({ isSecret, isBlank, value }: KnownVariable): Node | string {
+  if (isBlank) {
+    return h("span", { class: "bad" }, "Secret without a value here. Enter it again under Variables.");
+  }
   if (isSecret) {
-    return "Secret. It is kept in the OS keychain and not shown here.";
+    return "Secret. It is kept in VS Code's secret storage and not shown here.";
   }
   return value ? h("span", { class: "mono" }, value) : h("span", { class: "muted" }, "Empty");
 }

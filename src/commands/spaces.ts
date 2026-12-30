@@ -74,14 +74,14 @@ export async function deleteSpace(store: Store, spaceId: string): Promise<boolea
     `Delete the collection "${store.space(spaceId)?.name ?? ""}"?`,
     {
       modal: true,
-      detail: `${count} request${count === 1 ? "" : "s"} will be deleted too. Secret values for this collection are removed from the keychain.`,
+      detail: `${count} request${count === 1 ? "" : "s"} will be deleted too. The values of its secret variables are removed too.`,
     },
     "Delete"
   );
   if (confirm !== "Delete") {
     return false;
   }
-  // Clearing the variables first is what removes the keychain entries.
+  // Clearing the variables first is what removes the values of the secrets.
   await store.setVariables(spaceId, () => []);
   await store.deleteSpace(spaceId);
   return true;

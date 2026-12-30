@@ -65,9 +65,9 @@ test("a page has no colour of its own, except the white paper under a preview", 
   }
 });
 
-test("each page has one primary button", () => {
+test("a page has one primary button, and the sidebar has none beside the one of the tab", () => {
   for (const [name, html] of Object.entries(pages)) {
-    assert.equal(html.match(/class="primary"/g)?.length, 1, name);
+    assert.equal(html.match(/class="primary"/g)?.length ?? 0, name === "sidebar" ? 0 : 1, name);
   }
 });
 

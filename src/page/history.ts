@@ -47,7 +47,7 @@ el("root").append(
   h(
     "div",
     { class: "head" },
-    h("div", { class: "line" }, h("span", { class: `method mono m-${entry.method}` }, entry.method), h("span", { class: "url mono" }, entry.url)),
+    h("div", { class: "call" }, h("span", { class: `method mono m-${entry.method}` }, entry.method), h("span", { class: "url mono" }, entry.url)),
     h("div", { class: "facts" }, ...facts, h("span", {}, `${entry.spaceName} / ${entry.name}`), h("span", {}, new Date(entry.at).toLocaleString()))
   ),
   ...[response?.notice !== undefined && h("div", { class: "banner warn" }, response.notice), ...sent, ...received].filter(

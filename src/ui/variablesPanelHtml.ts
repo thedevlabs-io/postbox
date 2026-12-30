@@ -64,8 +64,9 @@ const body = /* html */ `
 
   <div class="note">
     <p>Use a variable anywhere in a request as <span class="mono">{{name}}</span>. One of a collection counts
-    before a global one with the same name. The value of a secret one moves to the OS keychain: it is left out of
-    exports, and the history shows <span class="mono">{{name}}</span> in its place.</p>
+    before a global one with the same name. The value of a secret one moves to VS Code's secret storage, which is the
+    keychain of the OS on a desktop. It is left out of exports, and the history shows
+    <span class="mono">{{name}}</span> in its place.</p>
   </div>
 `;
 

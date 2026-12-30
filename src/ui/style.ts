@@ -91,7 +91,8 @@ const controls = /* css */ `
   }
   .toolbar .group { display: flex; align-items: center; gap: var(--sp-2); }
   .toolbar .spacer { flex: 1 1 auto; }
-  .scroll { flex: 1; overflow: auto; min-height: 0; }
+  /* Positioned, or what only screen readers get would scroll the page around it. */
+  .scroll { position: relative; flex: 1; overflow: auto; min-height: 0; }
 
   /* Readable line lengths for forms and prose, even in a full-width tab. */
   .narrow { max-width: 64ch; }
@@ -257,6 +258,7 @@ const controls = /* css */ `
 
   /* A narrow page scrolls a table sideways instead of hiding a column. */
   .grid-frame {
+    position: relative;
     overflow-x: auto;
     background: var(--card);
     border: 1px solid var(--card-line);
@@ -288,7 +290,7 @@ const controls = /* css */ `
   .grid tr.row .x { opacity: 0; transition: opacity .1s ease; }
   .grid tr.row:hover .x, .grid tr.row:focus-within .x { opacity: 1; }
   /* The empty row at the end has nothing to turn off or to delete yet. */
-  .grid tr.free .check input, .grid tr.free .x { visibility: hidden; }
+  .grid tr.free .check input, .grid tr.free .switch, .grid tr.free .x { visibility: hidden; }
   .grid .x:hover { color: var(--red); }
 
   /* ---- meaning --------------------------------------------------------- */

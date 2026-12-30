@@ -145,6 +145,11 @@ function credentialsIn(request: RequestDef, scope: Scope, live: BuiltRequest, sa
   };
 }
 
+/** Every variable that this call uses. What is turned off is not in it. */
+export function namesIn(request: RequestDef): string[] {
+  return buildRequest(request, { space: [], globals: [] }, writtenUrl).missing;
+}
+
 export interface RequestPair {
   /** The call actually sent. Never persisted, copied or rendered. */
   live: BuiltRequest;

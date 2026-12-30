@@ -16,7 +16,7 @@ const styles = /* css */ `
     border-bottom: 1px solid var(--border);
   }
   .head { padding: var(--sp-4); background: var(--panel); border-bottom: 1px solid var(--border); }
-  .line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); }
+  .call { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); }
   .method { font-weight: 500; }
   .url { overflow-wrap: anywhere; min-width: 0; }
   .facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin-top: var(--sp-2); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }

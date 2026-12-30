@@ -84,7 +84,7 @@ function paint(): void {
   method.value = request.method;
   method.className = `mono m-${request.method}`;
   const unknown = variables.unknownIn(url.value);
-  el("url-note").textContent = unknown.length > 0 ? `Not defined: ${unknown.join(", ")}` : "";
+  el("url-note").textContent = unknown.length > 0 ? `No value for: ${unknown.join(", ")}` : "";
   const dot = (): HTMLElement => h("span", { class: "dot", title: "In use" }, h("span", { class: "visually-hidden" }, "in use"));
   const count = (rows: KeyValue[]): HTMLElement | "" =>
     inUse(rows) > 0 ? h("span", { class: "count" }, String(inUse(rows))) : "";

@@ -84,6 +84,22 @@ export function formatDuration(ms: number): string {
   return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(2)} s`;
 }
 
+/**
+ * Scrolls `scroller` until `target` is in view, or in the middle of it. `scrollIntoView` would
+ * also move the page around ours, which VS Code owns.
+ */
+export function bringIntoView(target: Element, scroller: HTMLElement, isCentred = false): void {
+  const { top, bottom } = target.getBoundingClientRect();
+  const view = scroller.getBoundingClientRect();
+  if (top < view.top || bottom > view.bottom) {
+    if (isCentred) {
+      scroller.scrollTop += (top + bottom - view.top - view.bottom) / 2;
+    } else {
+      scroller.scrollTop += top < view.top ? top - view.top : bottom - view.bottom;
+    }
+  }
+}
+
 export const isMac = navigator.userAgent.includes("Mac");
 /** The name of the key that starts a shortcut here. */
 export const MOD = isMac ? "Cmd" : "Ctrl";

@@ -31,7 +31,7 @@ export async function welcomeOnce(
         "",
         "2. A request inside it. It opens straight away as Untitled and names itself from the URL path once you type one. Rename it any time from the sidebar.",
         "",
-        "Secret variables stay in the OS keychain and never land in exports or history.",
+        "Secret variables stay in VS Code's secret storage, which is your OS keychain on a desktop. They never land in exports or history.",
       ].join("\n"),
     },
     CREATE_SPACE

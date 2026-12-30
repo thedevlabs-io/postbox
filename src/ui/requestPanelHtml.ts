@@ -84,7 +84,7 @@ const body = /* html */ `
               <div id="f-bearer" hidden>${field("auth-token", "Token", "{{token}}")}</div>
               <div id="f-basic" hidden>${field("auth-user", "Username", "Username")}${field("auth-pass", "Password", "{{password}}")}</div>
               <div id="f-apiKey" hidden>${field("auth-header", "Key", "X-API-Key")}${field("auth-key", "Value", "{{api_key}}")}</div>
-              <p class="hint" id="auth-secret" hidden>Use a secret variable here, such as <span class="mono">{{api_key}}</span>. Its value stays in the OS keychain and out of exports.</p>
+              <p class="hint" id="auth-secret" hidden>Use a secret variable here, such as <span class="mono">{{api_key}}</span>. Its value stays in VS Code's secret storage and out of exports.</p>
             </div>
           </div>
         </div>

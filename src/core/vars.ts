@@ -72,10 +72,15 @@ export interface KnownVariable {
   isSecret: boolean;
   /** Missing for a secret: a request tab never gets the value of one. */
   value?: string;
+  /** The variable is saved, but the secret storage of this computer or browser has no value for it. */
+  isBlank?: true;
 }
 
-/** What each name resolves to in this scope. */
-export function knownVariables({ space, globals }: Scope): KnownVariable[] {
+/** What each name resolves to in this scope. `isBlank` is asked about secrets. */
+export function knownVariables(
+  { space, globals }: Scope,
+  isBlank: (key: string, isGlobal: boolean) => boolean = () => false
+): KnownVariable[] {
   const all = [
     ...space.map((variable) => ({ variable, isGlobal: false })),
     ...globals.map((variable) => ({ variable, isGlobal: true })),
@@ -87,7 +92,16 @@ export function knownVariables({ space, globals }: Scope): KnownVariable[] {
       isGlobal,
       isSecret: secret,
       ...(secret ? {} : { value }),
+      ...(secret && isBlank(key, isGlobal) ? { isBlank: true as const } : {}),
     }));
+}
+
+/** Of these names, the secrets that have no value. A call would go out with an empty credential. */
+export function blankSecrets(names: string[], { space, globals }: Scope): string[] {
+  return names.filter((name) => {
+    const variable = [...space, ...globals].find(({ key }) => key === name);
+    return variable?.secret && variable.value === "";
+  });
 }
 
 export function withoutVariables(text: string): string {

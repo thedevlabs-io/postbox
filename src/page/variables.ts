@@ -34,7 +34,7 @@ function valueCell(variable: Variable): { cell: HTMLElement; mask: () => void } 
   };
   const mask = (): void => {
     show(!variable.secret);
-    input.placeholder = variable.secret ? "Hidden. Leave it empty to revoke it" : "Value";
+    input.placeholder = variable.secret ? "No value here. Type it to use it" : "Value";
     eye.classList.toggle("blank", !variable.secret);
   };
   // Before the value is in it.
@@ -80,7 +80,7 @@ function rowOf(variable: Variable): HTMLElement {
     h(
       "td",
       { class: "secret" },
-      h("label", { class: "switch", title: "Keep it in the OS keychain and out of exports" }, secret, h("span", { class: "slider" }))
+      h("label", { class: "switch", title: "Keep it in VS Code's secret storage and out of exports" }, secret, h("span", { class: "slider" }))
     ),
     h("td", { class: "act" }, remove)
   );
