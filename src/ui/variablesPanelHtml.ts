@@ -2,9 +2,10 @@
 // ABOUTME: Secret values render as password fields with a per-row reveal, never as plain text.
 
 import { applyEdits } from "../core/variableEdits";
-import { csp, embed, nonce } from "./webview";
 import { baseScript } from "./script";
 import { baseStyles } from "./style";
+import type { PageAssets } from "./theme";
+import { csp, embed, nonce } from "./webview";
 
 export interface VariablesPanelData {
   scopeId: string;
@@ -12,51 +13,47 @@ export interface VariablesPanelData {
   variables: { key: string; value: string; secret: boolean }[];
 }
 
-export function variablesPanelHtml(data: VariablesPanelData): string {
+export function variablesPanelHtml(assets: PageAssets, data: VariablesPanelData): string {
   const n = nonce();
   return /* html */ `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="${csp(n)}">
+<meta http-equiv="Content-Security-Policy" content="${csp(n, assets)}">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
-${baseStyles}
+${baseStyles(assets)}
 
   body { display: flex; flex-direction: column; }
 
-  .bar h1 { font-size: 14px; font-weight: 600; margin: 0; }
-  .bar .scope { flex: 1 1 200px; }
+  .bar { border-bottom: 1px solid var(--border); }
+  .bar .scope { flex: 1 1 200px; gap: var(--sp-3); }
   .bar select { flex: 1 1 160px; min-width: 0; max-width: 320px; }
   .bar .actions { margin-left: auto; }
 
-  .scroll { padding: 0 var(--sp-4) var(--sp-4); }
-  .grid th.secret, .grid td.secret { width: 80px; text-align: center; }
+  .scroll { padding: var(--sp-4); }
+  .grid .secret { width: 88px; text-align: center; }
   .grid .key { width: 34%; }
   .valwrap { display: flex; align-items: center; gap: var(--sp-1); }
   .valwrap input { flex: 1; min-width: 0; }
-  .eye {
-    flex: none; width: 28px; padding: 0;
-    background: transparent; color: var(--muted);
-  }
-  .eye:hover { background: var(--hover); color: var(--vscode-foreground); }
   .eye.blank { visibility: hidden; }
 
   .empty-state {
     display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3);
-    padding: var(--sp-5) 0; color: var(--faint); max-width: 52ch;
+    padding: var(--sp-5); color: var(--muted); max-width: 56ch;
   }
 
   .note {
     padding: var(--sp-3) var(--sp-4);
-    font-size: 12px;
-    line-height: 1.6;
+    font-size: 13px;
     color: var(--muted);
-    border-top: 1px solid var(--hairline);
+    background: var(--panel);
+    border-top: 1px solid var(--border);
     flex: none;
   }
-  .note .mono { color: var(--vscode-foreground); }
-  .dirty { color: var(--warn); }
+  .note strong { font-weight: 600; }
+  .note strong, .note .mono { color: var(--foreground); }
+  .dirty { color: var(--yellow); }
 </style>
 </head>
 <body>
@@ -67,7 +64,7 @@ ${baseStyles}
     </div>
     <div class="group actions">
       <span class="hint" id="dirty" role="status"></span>
-      <button class="secondary" id="add">+ Add variable</button>
+      <button id="add">+ Add variable</button>
       <button class="primary" id="save" disabled title="Save (Ctrl+S)">Save</button>
     </div>
   </div>
@@ -79,10 +76,10 @@ ${baseStyles}
       </thead>
       <tbody id="rows"></tbody>
     </table>
-    <div class="empty-state" id="empty" hidden>
+    <div class="empty-state card" id="empty" hidden>
       <p>Nothing defined in this scope yet. Add one, then use it anywhere in a request
       as <span class="mono">{{name}}</span>.</p>
-      <button class="secondary" id="add-first">+ Add the first variable</button>
+      <button id="add-first">+ Add the first variable</button>
     </div>
   </div>
 
@@ -160,7 +157,7 @@ ${baseScript}
       wrap.appendChild(v);
 
       const eye = document.createElement('button');
-      eye.className = 'eye' + (variable.secret ? '' : ' blank');
+      eye.className = 'icon eye' + (variable.secret ? '' : ' blank');
       eye.title = 'Show or hide this value';
       eye.setAttribute('aria-label', 'Show or hide this value');
       eye.innerHTML = EYE;
@@ -184,7 +181,7 @@ ${baseScript}
       const ad = document.createElement('td');
       ad.className = 'act';
       const x = document.createElement('button');
-      x.className = 'x';
+      x.className = 'icon x';
       x.innerHTML = ICON_CLOSE;
       x.title = 'Remove variable';
       x.setAttribute('aria-label', 'Remove variable');

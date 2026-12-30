@@ -33,6 +33,10 @@ export class Uri {
     return new Uri(path);
   }
 
+  toString(): string {
+    return `file://${this.fsPath}`;
+  }
+
   static joinPath(base: Uri, ...parts: string[]): Uri {
     return new Uri(join(base.fsPath, ...parts));
   }
@@ -81,6 +85,8 @@ export class WebviewTab {
   private isClosed = false;
   private readonly page = {
     html: "",
+    cspSource: "https://webview.test",
+    asWebviewUri: (uri: Uri): string => `https://webview.test${uri.fsPath}`,
     postMessage: (message: Message): void => {
       this.posted.push(message);
       this.sent.fire(message);

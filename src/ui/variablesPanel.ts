@@ -5,6 +5,7 @@ import * as vscode from "vscode";
 import type { Variable } from "../core/types";
 import { showFailure } from "./failure";
 import { variablesPanelHtml } from "./variablesPanelHtml";
+import { pageAssets, pageOptions } from "./webview";
 
 export interface VariablesHost {
   /** Global first, then every space, for the switcher. */
@@ -39,7 +40,7 @@ export class VariablesPanel {
         "postbox.variables",
         "Variables",
         vscode.ViewColumn.Active,
-        { enableScripts: true, retainContextWhenHidden: true }
+        { ...pageOptions(), retainContextWhenHidden: true }
       );
       VariablesPanel.panel = panel;
       panel.onDidDispose(() => (VariablesPanel.panel = undefined));
@@ -74,7 +75,7 @@ export class VariablesPanel {
     const active = scopes.some((s) => s.id === scopeId) ? scopeId : scopes[0].id;
     VariablesPanel.scopeId = active;
     panel.title = `Variables — ${scopes.find((s) => s.id === active)?.name ?? ""}`;
-    panel.webview.html = variablesPanelHtml({
+    panel.webview.html = variablesPanelHtml(pageAssets(panel.webview), {
       scopeId: active,
       scopes,
       variables: await host.load(active),

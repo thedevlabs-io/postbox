@@ -5,6 +5,27 @@ All notable changes to Postbox are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-30
+
+### Changed
+
+- **The panels have The Dev Labs look.** The request tab, the Variables tab and the
+  view of a recorded call now have the colours, buttons and fonts of our logo and of
+  [thedevlabs.io](https://www.thedevlabs.io), in place of those of your editor theme.
+  - **Why:** the panels looked different in every theme, and in some of them a status or
+    a hint was hard to read. Now each colour is checked for contrast, in light and dark.
+  - **Impact:** light or dark still follows your VS Code theme, at once when you change
+    it. A high-contrast theme keeps VS Code's own colours. Your requests, variables and
+    history stay as they are, and nothing about how secrets are kept has changed.
+- **One orange button per page**: Send, Save or Run again.
+- **The methods are easier to tell apart.** PUT and PATCH had the same colour.
+- **A variable under the URL has a check mark or a cross**, so that you can tell without
+  the colour whether it resolves.
+- **"Run again" stays in sight** while you scroll through a recorded call.
+- **The panels reduce motion** when VS Code's own setting asks for it, not only when the
+  system does.
+- **New icon**, flat and sharper: 256 pixels instead of 128.
+
 ### Security
 
 - **The tools that build Postbox no longer have known vulnerabilities.**
@@ -18,9 +39,12 @@ All notable changes to Postbox are documented here. This project follows
 
 ### Internal
 
+- The fonts Geist and Geist Mono come with the extension, so nothing is downloaded. The
+  pages may read only that folder. The preview of a response can't use it.
+- `package.json` names the repo, which is public now.
 - `@vscode/vsce` 3 to 4, which asks for Node 22 or later, `esbuild` 0.20 to 0.28,
   `typescript-eslint` 8.66 to 8.79, and the affected indirect packages to their
-  fixed versions. The development install went from 416 to 273 locked packages.
+  fixed versions. The development install went from 416 to 275 locked packages.
 - An `overrides` entry gives `@vscode/vsce` minimatch 11, because its newest
   release still asks for version 10, which has no fix. It selects the same files
   for the package.

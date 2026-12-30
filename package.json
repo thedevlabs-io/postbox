@@ -2,7 +2,7 @@
   "name": "postbox",
   "displayName": "Postbox",
   "description": "A fast API client inside VS Code: spaces, variables, history, and exports that never carry your secrets.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "thedevlabs-io",
   "author": {
     "name": "thedevlabs-io"
@@ -14,6 +14,10 @@
     "theme": "dark"
   },
   "homepage": "https://www.thedevlabs.io",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thedevlabs-io/postbox.git"
+  },
   "bugs": {
     "url": "https://www.thedevlabs.io/contact/"
   },
@@ -254,15 +258,19 @@
   },
   "scripts": {
     "vscode:prepublish": "npm run lint && npm test && npm run build",
-    "build": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --minify",
-    "watch": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --sourcemap --watch",
+    "build": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --minify && npm run fonts",
+    "watch": "npm run fonts && esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --sourcemap --watch",
+    "fonts": "node scripts/copy-fonts.mjs",
+    "icon": "sips -s format png media/logo.svg --out media/icon.png",
     "compile": "tsc -p ./ --noEmit",
     "lint": "eslint .",
     "test": "npm run compile && esbuild test/*.test.ts --bundle --alias:vscode=./test/support/vscode.ts --outdir=dist/test --out-extension:.js=.cjs --platform=node --format=cjs && node --test dist/test/*.test.cjs",
-    "package": "vsce package --allow-missing-repository"
+    "package": "vsce package"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@fontsource-variable/geist": "^6.0.1",
+    "@fontsource-variable/geist-mono": "^6.0.1",
     "@types/node": "^20.11.0",
     "@types/vscode": "^1.85.0",
     "@vscode/vsce": "^4.1.1",

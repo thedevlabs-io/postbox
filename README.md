@@ -26,8 +26,9 @@ generated code snippets carry the variable *name*, never the value.
   secrets. Export everything from the Spaces title bar, or one space from its
   right-click menu.
 - **Copy as code.** curl, fetch or axios, ready to paste into a ticket.
-- **Looks native.** The panels use your VS Code theme, including light, dark
-  and high-contrast themes.
+- **Made to be read.** The panels have The Dev Labs look, in light and dark, and
+  follow the kind of your VS Code theme. In a high-contrast theme they use VS Code's
+  own colours.
 
 ## Getting started
 
@@ -46,7 +47,7 @@ To add variables, click the variables icon on a space, or run
 ```
 ┌────────────────────────────────────────────────────────────┐
 │ [GET ▾] {{base}}/users?id={{userId}}   Send  Copy as…  …   │
-│ {{base}} {{userId}}          ← green if defined, red if not │
+│ {{base}} {{userId}}          ← ✓ if defined, ✕ if not       │
 ├──────────────────────────┬─────────────────────────────────┤
 │ Params│Headers│Body│Auth │ 200 OK · 143 ms · 1.2 KB        │
 │                          │ Pretty│Raw│Preview│Headers      │
@@ -61,8 +62,8 @@ To add variables, click the variables icon on a space, or run
   rows are kept, and `{{placeholders}}` are never percent-encoded in front of
   you.
 - **Variable chips** under the URL list every variable the request uses. A
-  chip is green when the variable resolves and red when nothing defines it, so
-  you see a typo before you send. The field with the typo is outlined too.
+  chip is green with a check mark when the variable resolves, and red with a cross
+  when nothing defines it, so you see a typo before you send. The field with the typo is outlined too.
 - **Split layout.** The request is on the left and the response on the right,
   with a divider you can drag. Double-click the divider to reset it, or click
   **Expand** to give the response the whole tab. In a narrow tab the two panes
@@ -122,7 +123,11 @@ accident.
 ## Help
 
 Found a bug, or miss something? [Write to us](https://www.thedevlabs.io/contact/).
+The source is [on GitHub](https://github.com/thedevlabs-io/postbox).
 
 ## License
 
 MIT © thedevlabs-io
+
+The panels use the fonts Geist and Geist Mono, © The Geist Project Authors, under the
+SIL Open Font License 1.1. Its text comes with the extension.

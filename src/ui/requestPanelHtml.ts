@@ -2,16 +2,17 @@
 // ABOUTME: Split from requestPanel.ts so neither file mixes UI text with extension logic.
 
 import { joinUrl, mergeFromUrl, splitUrl } from "../core/urlParams";
-import { csp, nonce } from "./webview";
 import { baseScript } from "./script";
 import { baseStyles } from "./style";
+import type { PageAssets } from "./theme";
+import { csp, nonce } from "./webview";
 
-export function requestPanelHtml(): string {
+export function requestPanelHtml(assets: PageAssets): string {
   const n = nonce();
   // frame-src allows the sandboxed srcdoc iframe used to preview HTML responses.
-  // The iframe inherits this CSP, so previewed markup cannot run scripts or
-  // fetch anything; sandbox="" removes the rest.
-  const policy = `${csp(n)}; frame-src 'self'`;
+  // The iframe inherits this CSP and PREVIEW_POLICY takes the fonts back, so previewed
+  // markup cannot run scripts or fetch anything; sandbox="" removes the rest.
+  const policy = `${csp(n, assets)}; frame-src 'self'`;
   return /* html */ `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -19,7 +20,7 @@ export function requestPanelHtml(): string {
 <meta http-equiv="Content-Security-Policy" content="${policy}">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
-${baseStyles}
+${baseStyles(assets)}
 
   body { display: flex; flex-direction: column; }
 
@@ -27,63 +28,37 @@ ${baseStyles}
 
   /* The method/URL/Send group takes the row; the secondary actions sit to the
      right and drop to their own line when the tab is too narrow for both. */
-  .bar { padding-bottom: var(--sp-2); }
   .bar .address { flex: 1 1 320px; min-width: 0; }
   .bar .actions { margin-left: auto; }
-  select.method {
-    font-family: var(--vscode-editor-font-family);
-    font-weight: 600;
-    letter-spacing: .03em;
-    min-width: 92px;
-    flex: none;
-  }
-
-  input.url {
-    flex: 1 1 160px;
-    min-width: 0;
-    font-family: var(--vscode-editor-font-family);
-  }
+  .method { min-width: 100px; flex: none; font-weight: 600; }
+  .url { flex: 1 1 160px; min-width: 0; }
 
   .chips {
-    display: flex; flex-wrap: wrap; gap: var(--sp-1);
+    display: flex; flex-wrap: wrap; gap: 6px;
     padding: 0 var(--sp-4) var(--sp-3); flex: none;
+    max-height: 30%; overflow: auto;
   }
   .chips:empty { display: none; }
-  .chip {
-    font-family: var(--vscode-editor-font-family);
-    font-size: 11px;
-    line-height: 18px;
-    padding: 0 8px;
-    border-radius: 999px;
-    border: 1px solid transparent;
-  }
-  .chip.known {
-    color: var(--ok);
-    border-color: color-mix(in srgb, var(--ok) 45%, transparent);
-  }
-  .chip.unknown {
-    color: var(--bad);
-    border-color: color-mix(in srgb, var(--bad) 55%, transparent);
-  }
+  .chips .pill { max-width: 100%; overflow-wrap: anywhere; }
 
   /* ---- split ------------------------------------------------------------ */
 
   .split {
     flex: 1; display: flex; min-height: 0;
-    border-top: 1px solid var(--hairline);
+    border-top: 1px solid var(--border);
     --req-w: 42%;
     --req-h: 45%;
   }
   .col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-  .col.request { width: var(--req-w); flex: none; }
+  .col.request { width: var(--req-w); flex: none; background: var(--panel); }
   .col.response { flex: 1; }
 
   /* A hairline with a wide invisible grab area: thin to look at, easy to hit. */
-  .gutter { position: relative; flex: none; width: 1px; background: var(--hairline); }
+  .gutter { position: relative; flex: none; width: 1px; background: var(--border); }
   .gutter::after {
     content: ""; position: absolute; inset: 0 -4px; cursor: col-resize;
   }
-  .gutter:hover, .gutter.dragging { background: var(--vscode-focusBorder); }
+  .gutter:hover, .gutter.dragging { background: var(--ring); }
 
   /* Below ~640px the panes sit one above the other and the gutter turns horizontal. */
   .split.stacked { flex-direction: column; }
@@ -93,35 +68,26 @@ ${baseStyles}
 
   /* ---- section tabs ------------------------------------------------------ */
 
-  .tabs {
-    display: flex; gap: var(--sp-1); flex-wrap: wrap; flex: none;
-    padding: var(--sp-2) var(--sp-4) 0;
-    border-bottom: 1px solid var(--hairline);
-  }
-  .tabs button {
-    background: transparent;
-    color: var(--muted);
-    padding: 4px 10px 8px;
-    margin-bottom: -1px;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    border-radius: 0;
-  }
-  .tabs button:hover { background: transparent; color: var(--vscode-foreground); }
-  .tabs button[aria-selected="true"] {
-    color: var(--vscode-foreground);
-    border-bottom-color: var(--vscode-focusBorder);
+  /* The same height, so that the two header rows line up across the split. */
+  .tabs, .status {
+    align-items: center;
+    flex: none;
+    min-height: 51px;
+    padding: var(--sp-2) var(--sp-4);
+    border-bottom: 1px solid var(--border);
   }
   .tabs .count {
-    display: inline-block;
-    min-width: 16px;
+    min-width: 18px;
     padding: 0 5px;
     border-radius: 999px;
-    font-size: 10px;
-    line-height: 16px;
+    font: 500 11px/18px var(--mono);
     text-align: center;
-    background: var(--vscode-badge-background);
-    color: var(--vscode-badge-foreground);
+    color: var(--accent-ink);
+    background: var(--accent-soft);
+  }
+  .tabs [aria-selected="true"] .count {
+    color: inherit;
+    background: color-mix(in srgb, currentColor 14%, transparent);
   }
   .tabs .count:empty { display: none; }
 
@@ -137,31 +103,27 @@ ${baseStyles}
   }
   .body-head .spacer { margin-left: auto; }
   .editor {
-    border: 1px solid var(--vscode-input-border, var(--hairline));
+    border: 1px solid var(--field-line);
     border-radius: var(--radius);
-    overflow: hidden;
-    background: var(--vscode-input-background);
+    background: var(--background);
   }
+  .editor:hover { border-color: var(--field-line-hover); }
   .editor textarea {
     display: block;
     width: 100%;
     min-height: 220px;
     resize: vertical;
     border: 0;
-    border-radius: 0;
     padding: var(--sp-3);
     background: transparent;
-    font-family: var(--vscode-editor-font-family);
     line-height: 1.6;
   }
   .editor textarea:focus-visible { outline: none; }
-  .editor:focus-within { border-color: var(--vscode-focusBorder); }
+  .editor:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
   .editor-foot {
     display: flex; align-items: center; gap: var(--sp-2);
-    padding: var(--sp-1) var(--sp-3);
-    border-top: 1px solid var(--hairline);
-    font-size: 11px;
-    color: var(--faint);
+    padding: 6px var(--sp-3);
+    border-top: 1px solid var(--border);
   }
   .editor-foot .spacer { margin-left: auto; }
 
@@ -171,62 +133,53 @@ ${baseStyles}
 
   /* ---- response ---------------------------------------------------------- */
 
-  /* min-height matches the request tabs row, so the two header rows line up across the split. */
-  .status { padding: var(--sp-1) var(--sp-4); min-height: 41px; border-bottom: 1px solid var(--hairline); }
-  .status .code { font-weight: 600; font-family: var(--vscode-editor-font-family); }
   .status .code:empty { display: none; }
-  .status .meta { font-size: 12px; color: var(--muted); }
-  pre {
-    margin: 0;
-    padding: var(--sp-4);
-    font-family: var(--vscode-editor-font-family);
-    line-height: 1.6;
-    white-space: pre-wrap;
-    word-break: break-word;
-  }
+  .status .meta { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .response pre { padding: var(--sp-4); }
   .scroll.framed { display: flex; flex-direction: column; overflow: hidden; }
-  iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+  /* Somebody else's page. Nothing of our look goes in, so it keeps the white paper of a browser. */
+  iframe { flex: 1; width: 100%; border: 0; background: #fff; color-scheme: normal; }
 
   .placeholder {
     display: flex; flex-direction: column; gap: var(--sp-2);
-    padding: var(--sp-5) var(--sp-4); color: var(--faint); max-width: 48ch;
+    padding: var(--sp-5) var(--sp-4); color: var(--muted); max-width: 56ch;
   }
 
   .failure {
     margin: var(--sp-4);
     padding: var(--sp-3) var(--sp-4);
-    border-left: 3px solid var(--vscode-inputValidation-errorBorder, var(--bad));
-    border-radius: var(--radius-sm);
-    background: var(--vscode-inputValidation-errorBackground, transparent);
+    border-color: color-mix(in srgb, var(--red) 60%, transparent);
   }
-  .failure strong { display: block; margin-bottom: var(--sp-1); }
+  .failure strong { display: flex; align-items: center; margin-bottom: var(--sp-1); font-weight: 600; }
+  .failure strong::before { color: var(--red); }
   .failure pre { padding: 0; }
 
   /* An indeterminate bar along the top of the response, the same cue VS Code views use. */
   .progress { position: relative; height: 2px; overflow: hidden; flex: none; margin-bottom: -2px; }
   .progress::before {
     content: ""; position: absolute; inset: 0 auto 0 0; width: 30%;
-    background: var(--vscode-progressBar-background, var(--vscode-focusBorder));
+    background: var(--ring);
     animation: progress 1.2s ease-in-out infinite;
   }
   @keyframes progress { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
   @media (prefers-reduced-motion: reduce) {
     .progress::before { animation: none; width: 100%; }
   }
+  .vscode-reduce-motion .progress::before { animation: none; width: 100%; }
 </style>
 </head>
 <body>
   <div class="toolbar bar">
     <div class="group address">
-      <select class="method" id="method" aria-label="HTTP method"></select>
-      <input class="url" id="url" spellcheck="false" autocomplete="off"
+      <select class="method mono" id="method" aria-label="HTTP method"></select>
+      <input class="url mono" id="url" spellcheck="false" autocomplete="off"
              placeholder="https://api.example.com/{{path}}?id={{userId}}" aria-label="Request URL">
       <button class="primary" id="send" title="Send the request (Ctrl+Enter)">Send</button>
     </div>
     <div class="group actions">
-      <button class="secondary" id="copy" title="Copy this request as curl, fetch or axios">Copy as…</button>
-      <button class="secondary" id="vars" title="Open the variables tab">Variables</button>
-      <button class="ghost" id="expand" title="Give the response the whole tab">Expand</button>
+      <button id="copy" title="Copy this request as curl, fetch or axios">Copy as…</button>
+      <button id="vars" title="Open the variables tab">Variables</button>
+      <button id="expand" title="Give the response the whole tab">Expand</button>
     </div>
   </div>
   <div class="chips" id="chips"></div>
@@ -258,14 +211,14 @@ ${baseStyles}
               <button data-mode="form" aria-pressed="false">Form</button>
             </span>
             <span class="spacer"></span>
-            <button class="ghost" id="format" hidden>Format JSON</button>
+            <button id="format" hidden>Format JSON</button>
           </div>
 
           <p id="body-none" class="empty">No body is sent with this request.</p>
 
           <div class="editor" id="body-editor" hidden>
-            <textarea id="body-text" spellcheck="false" aria-label="Request body"></textarea>
-            <div class="editor-foot">
+            <textarea class="mono" id="body-text" spellcheck="false" aria-label="Request body"></textarea>
+            <div class="editor-foot label">
               <span id="body-kind">JSON</span>
               <span class="spacer"></span>
               <span id="body-size"></span>
@@ -315,7 +268,7 @@ ${baseStyles}
       <div class="progress" id="progress" hidden></div>
       <div class="banner warn" id="warn" hidden></div>
       <div class="toolbar status" id="status" hidden>
-        <span class="code" id="code"></span>
+        <span class="code pill" id="code"></span>
         <span class="meta" id="timing"></span>
         <span class="segmented" id="rtabs" role="group" aria-label="Response view">
           <button data-view="pretty" aria-pressed="true">Pretty</button>
@@ -324,13 +277,13 @@ ${baseStyles}
           <button data-view="headers" aria-pressed="false">Headers</button>
         </span>
         <span class="spacer"></span>
-        <button class="ghost" id="copyResp" title="Copy the response body, or the headers when that view is open">Copy</button>
+        <button id="copyResp" title="Copy the response body, or the headers when that view is open">Copy</button>
       </div>
       <div class="scroll" id="respBody">
         <div class="placeholder">
           <p>Press <kbd>Send</kbd> or <kbd class="mod">Ctrl</kbd>+<kbd>Enter</kbd> to make the call. The response lands here.</p>
           <p class="hint">Use <span class="mono">{{variables}}</span> anywhere in the request.
-          They're listed under the URL, green when they resolve.</p>
+          They're listed under the URL, with a check mark when they resolve.</p>
         </div>
       </div>
     </section>
@@ -401,8 +354,9 @@ ${baseScript}
     for (const name of everyName()) {
       const chip = document.createElement('span');
       const isKnown = known.has(name);
-      chip.className = 'chip ' + (isKnown ? 'known' : 'unknown');
-      chip.textContent = '{{' + name + '}}';
+      chip.className = 'pill ' + (isKnown ? 'ok' : 'bad');
+      chip.innerHTML = isKnown ? ICON_CHECK : ICON_CLOSE;
+      chip.append('{{' + name + '}}');
       chip.title = isKnown ? 'Defined. It will be substituted.' : 'Not defined in this space or globally.';
       host.appendChild(chip);
     }
@@ -504,7 +458,7 @@ ${baseScript}
       const ad = document.createElement('td');
       ad.className = 'act';
       const x = document.createElement('button');
-      x.className = 'x';
+      x.className = 'icon x';
       x.innerHTML = ICON_CLOSE;
       x.title = 'Remove ' + NOUN[tableId];
       x.setAttribute('aria-label', 'Remove ' + NOUN[tableId]);
@@ -574,7 +528,7 @@ ${baseScript}
   function paintMethod() {
     const method = el('method');
     method.value = request.method;
-    method.className = 'method m-' + request.method;
+    method.className = 'method mono m-' + request.method;
   }
 
   function render() {
@@ -611,6 +565,9 @@ ${baseScript}
     return found ? found[1] : '';
   }
 
+  const PREVIEW_POLICY = '<meta http-equiv="Content-Security-Policy" '
+    + 'content="default-src \\'none\\'; style-src \\'unsafe-inline\\'">';
+
   const looksHtml = () => headerValue('content-type').toLowerCase().includes('html');
 
   function paintResponse(failure) {
@@ -619,7 +576,7 @@ ${baseScript}
     host.classList.remove('framed');
     if (failure) {
       const box = document.createElement('div');
-      box.className = 'failure';
+      box.className = 'failure card';
       box.setAttribute('role', 'alert');
       const title = document.createElement('strong');
       title.textContent = 'The request did not complete';
@@ -645,7 +602,9 @@ ${baseScript}
       host.appendChild(note);
       const frame = document.createElement('iframe');
       frame.setAttribute('sandbox', '');
-      frame.srcdoc = response.body;
+      // The frame inherits the policy of this page, and takes back what only our own fonts
+      // need. Not with the csp attribute of the frame: Firefox and Safari ignore that.
+      frame.srcdoc = PREVIEW_POLICY + response.body;
       host.appendChild(frame);
       host.classList.add('framed');
       return;
@@ -762,7 +721,7 @@ ${baseScript}
       setSending(true);
       show('status', true);
       el('code').textContent = '';
-      el('code').className = 'code';
+      el('code').className = 'code pill';
       el('timing').textContent = 'Sending…';
       showResponseTools(false);
       show('warn', false);
@@ -773,7 +732,7 @@ ${baseScript}
       response = m.response;
       show('status', true);
       el('code').textContent = response.status + ' ' + response.statusText;
-      el('code').className = 'code ' + (response.status < 400 ? 'ok' : 'bad');
+      el('code').className = 'code pill ' + (response.status < 400 ? 'ok' : 'bad');
       el('timing').className = 'meta';
       el('timing').textContent = response.durationMs + ' ms · ' + formatBytes(response.sizeBytes)
         + (response.bodyTruncated ? ' · truncated' : '');
@@ -790,7 +749,7 @@ ${baseScript}
       response = null;
       show('status', true);
       el('code').textContent = 'Failed';
-      el('code').className = 'code bad';
+      el('code').className = 'code pill bad';
       el('timing').textContent = '';
       show('previewTab', false);
       showResponseTools(false);

@@ -5,6 +5,7 @@ import * as vscode from "vscode";
 import type { RequestDef, ResponseSummary } from "../core/types";
 import { METHODS } from "../core/types";
 import { requestPanelHtml } from "./requestPanelHtml";
+import { pageAssets, pageOptions } from "./webview";
 
 export interface PanelCallbacks {
   /** The page has started. It starts again when the tab moves to a window of its own. */
@@ -38,13 +39,13 @@ export class RequestPanel {
       "postbox.request",
       request.name,
       vscode.ViewColumn.Active,
-      { enableScripts: true, retainContextWhenHidden: true }
+      { ...pageOptions(), retainContextWhenHidden: true }
     );
     const wrapper = new RequestPanel(panel, request);
     RequestPanel.open.set(request.id, wrapper);
     panel.onDidDispose(() => RequestPanel.open.delete(request.id));
 
-    panel.webview.html = requestPanelHtml();
+    panel.webview.html = requestPanelHtml(pageAssets(panel.webview));
     panel.webview.onDidReceiveMessage((raw: unknown) => {
       if (raw === null || typeof raw !== "object") {
         return;

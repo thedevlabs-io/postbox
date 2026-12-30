@@ -4,6 +4,7 @@
 import * as vscode from "vscode";
 import type { HistoryEntry } from "../core/types";
 import { historyViewHtml } from "./historyViewHtml";
+import { pageAssets, pageOptions } from "./webview";
 
 /** Read-only view of a stored history entry, with a one-click re-run. */
 export class HistoryView {
@@ -12,13 +13,13 @@ export class HistoryView {
       "postbox.history",
       `${entry.method} ${entry.name}`,
       vscode.ViewColumn.Active,
-      { enableScripts: true }
+      pageOptions()
     );
     panel.webview.onDidReceiveMessage((raw: unknown) => {
       if (raw !== null && typeof raw === "object" && (raw as { type?: unknown }).type === "again") {
         onRunAgain(entry);
       }
     });
-    panel.webview.html = historyViewHtml(entry);
+    panel.webview.html = historyViewHtml(pageAssets(panel.webview), entry);
   }
 }

@@ -36,8 +36,9 @@ src/
     secrets.ts      the values of secret variables in SecretStorage, with a backup of each
     store.ts        workspace.json + history.json in globalStorage
   ui/
-    webview.ts            shared nonce/CSP/JSON embedding
-    style.ts              shared stylesheet: tokens, controls, tables
+    webview.ts            shared page options, font addresses, nonce/CSP/JSON embedding
+    theme.ts              the colours for light, dark and high contrast, and the fonts
+    style.ts              shared stylesheet: type, controls, tables
     script.ts             shared browser-side helpers: toggle switch, JSON colouring
     spacesTree.ts         the Spaces sidebar
     historyTree.ts        the History sidebar
@@ -99,6 +100,34 @@ reloaded, and it can also be opened after this version has saved.
 `olderVersion.ts`, `marks`, `held` and the backups of the secrets can go once
 nobody runs 0.2.0 any more.
 
+## The look of the panels
+
+**The owner decided (December 2026) that the panels follow The Dev Labs look, the
+colours and controls of the logo and of thedevlabs.io, and not the editor's theme.**
+Don't turn this back into theme colours.
+
+- Every colour is a token in `theme.ts`. The other files only name tokens.
+  `test/style.test.ts` checks this, and the contrast of each pair (WCAG AA).
+- **Light or dark follows the kind of the active theme**, from the class that VS Code
+  puts on `<body>`, live. Never the setting of the OS.
+- **High contrast keeps VS Code's own colours**, with visible borders. That is for
+  access.
+- One orange button per page, for its main action: Send, Save or Run again. The text on
+  it is `#0e0e10`, never white. Every other button is quiet.
+- Other hues only where they mean something: an outcome, an HTTP method, a kind of JSON
+  value. An outcome never depends on the colour alone: it has a word or an icon too.
+- **A masked value is a password field**, so its mask depends on no font and no CSS.
+  Nothing shows while a font loads or the theme changes.
+- The Preview of a response is somebody else's page. Don't style it. The frame inherits
+  the policy of the page, so whatever the page is allowed, `PREVIEW_POLICY` takes back.
+- The fonts are Geist and Geist Mono, from the `@fontsource-variable` development
+  packages. `npm run fonts`, a part of the build, puts them and their licence in
+  `dist/fonts`. That folder is the only one that a page may read.
+- The icon is `media/logo.svg`, drawn as paths. After a change, `npm run icon` writes
+  `media/icon.png` (macOS only). `media/activity.svg` is the same shape in one colour.
+- The sidebar, menus, dialogs and the list of a dropdown belong to VS Code or to the OS.
+  Never write to the user's settings to colour them.
+
 ## Conventions specific to this repo
 
 - Source files start with a 2-line `ABOUTME:` comment.
@@ -112,8 +141,11 @@ nobody runs 0.2.0 any more.
   `vscode:prepublish` runs both before building.
 - `dist/extension.js` is the shipped artifact; rebuild before packaging. **F5**
   launches an Extension Development Host, `npm run package` writes the `.vsix`.
-- The repo is private. The README and the links in `package.json` are the public
-  Marketplace page, so they point to pages that everybody can open.
+- **The repo is public.** Everybody can read the files, commits and pull requests: no
+  real secrets, personal addresses, local paths or names of private repos, and only
+  invented data in tests and screenshots.
+- The README is also the Marketplace page. `vsce` turns its relative links into links to
+  this repo, because `package.json` names it.
 
 ## User Preference
 
