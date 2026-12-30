@@ -1,0 +1,12 @@
+[
+  {
+    "id": "h1",
+    "at": 1,
+    "spaceName": "Billing",
+    "name": "List invoices",
+    "method": "GET",
+    "url": "https://api.example/invoices",
+    "requestHeaders": [],
+    "requestBody": ""
+  }
+]
