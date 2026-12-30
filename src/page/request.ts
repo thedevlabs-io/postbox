@@ -126,6 +126,12 @@ function send(): void {
   }
 }
 
+/** In a low tab, request and answer scroll together, and the answer can be out of sight. */
+function showAnswer(): void {
+  const both = el("split");
+  both.scrollTop = both.scrollHeight;
+}
+
 const quoted = (names: string[]): string => names.map((name) => `{{${name}}}`).join(", ");
 
 function receive(message: ToRequestPage): void {
@@ -149,11 +155,13 @@ function receive(message: ToRequestPage): void {
     case "response": {
       setSending(false);
       const { response, missing } = message;
+      showAnswer();
       const unknown = missing.length > 0 ? `Sent as it is, because it is not defined: ${quoted(missing)}.` : "";
       return answer.show(response, [unknown, response.notice].filter(Boolean).join(" "));
     }
     case "failed":
       setSending(false);
+      showAnswer();
       return answer.fail(message.message);
   }
 }

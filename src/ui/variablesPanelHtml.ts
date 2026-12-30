@@ -9,7 +9,7 @@ const styles = /* css */ `
   body { display: flex; flex-direction: column; }
 
   .bar { border-bottom: 1px solid var(--border); }
-  .bar .scope { flex: 1 1 200px; gap: var(--sp-3); }
+  .bar .scope { flex: 1 1 200px; min-width: 0; gap: var(--sp-3); }
   .bar select { flex: 1 1 160px; min-width: 0; max-width: 320px; }
   .bar .actions { margin-left: auto; }
 

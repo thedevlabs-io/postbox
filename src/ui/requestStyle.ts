@@ -47,14 +47,24 @@ export const requestStyles = /* css */ `
   .bar .stop { color: var(--foreground); background: transparent; border-color: var(--field-line-hover); }
   .bar .stop:hover:not(:disabled) { background: var(--hover); }
 
+  @media (max-width: 420px) {
+    .name-line, .bar { padding-inline: var(--sp-3); }
+    .bar > select { min-width: 0; width: 82px; padding-inline: 6px 0; font-size: 12px; }
+    .bar .primary, .bar .stop { min-width: 62px; padding-inline: 8px; }
+    .name-line .hint { margin-right: 0; }
+  }
+
   /* ---- split ------------------------------------------------------------- */
 
-  .split { flex: 1; display: flex; flex-direction: column; min-height: 0; --part: 45%; border-top: 1px solid var(--border); }
+  /* In a low tab the two keep a size that one can work in, and scroll together. */
+  .split { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: auto; --part: 45%; border-top: 1px solid var(--border); }
   .split.beside { flex-direction: row; }
-  .col { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-  .col.request { flex: none; height: var(--part); }
-  .split.beside .col.request { height: auto; width: var(--part); }
-  .col.response { flex: 1; background: var(--background); }
+  .col { position: relative; display: flex; flex-direction: column; min-width: 0; }
+  .col.request { flex: 0 1 var(--part); min-height: 140px; }
+  /* Never less than its bars and a few lines: .answer-body and .start say how much that is. */
+  .col.response { flex: 1 0 auto; background: var(--background); }
+  .split.beside .col { min-height: 260px; }
+  .split.beside .col.response { flex: 1 1 0; }
 
   /* A hairline with a wide invisible grab area: thin to look at, easy to hit. */
   .gutter { position: relative; z-index: 2; flex: none; height: 1px; background: var(--border); }
@@ -107,7 +117,7 @@ export const requestStyles = /* css */ `
 
   /* ---- answer ------------------------------------------------------------ */
 
-  .start { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-3); flex: 1; padding: var(--sp-5) var(--sp-4); text-align: center; color: var(--muted); overflow: auto; }
+  .start { min-height: 110px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-3); flex: 1; padding: var(--sp-4); text-align: center; color: var(--muted); }
   .start h2 { font-size: 14px; color: var(--foreground); }
   .start dl { display: grid; grid-template-columns: auto auto; gap: 6px var(--sp-3); margin: 0; text-align: left; font-size: 12px; align-items: center; }
   .start dt { text-align: right; }

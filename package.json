@@ -302,7 +302,7 @@
     "icon": "sips -s format png media/logo.svg --out media/icon.png",
     "compile": "tsc -p ./ --noEmit",
     "lint": "eslint .",
-    "test": "npm run compile && esbuild test/*.test.ts --bundle --alias:vscode=./test/support/vscode.ts --outdir=dist/test --out-extension:.js=.cjs --platform=node --format=cjs && node --test dist/test/*.test.cjs",
+    "test": "npm run compile && npm run pages && npm run fonts && esbuild test/*.test.ts --bundle --alias:vscode=./test/support/vscode.ts --outdir=dist/test --out-extension:.js=.cjs --platform=node --format=cjs && node --test dist/test/*.test.cjs",
     "package": "vsce package"
   },
   "devDependencies": {

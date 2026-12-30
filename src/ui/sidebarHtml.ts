@@ -5,7 +5,7 @@ import { pageHtml } from "./pageHtml";
 import type { PageAssets } from "./theme";
 
 const styles = /* css */ `
-  body { display: flex; flex-direction: column; min-width: 180px; }
+  body { display: flex; flex-direction: column; }
 
   .top { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); flex: none; }
   .top .group { display: flex; gap: 6px; }

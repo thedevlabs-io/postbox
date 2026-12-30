@@ -82,7 +82,7 @@ export class AnswerView {
   fail(message: string): void {
     const pre = h("pre", {}, message);
     this.plain(
-      h("div", { class: "answer-body scroll" }, h("div", { class: "failure card" }, h("h2", {}, "The request did not complete"), pre)),
+      h("div", { class: "answer-body scroll", tabIndex: 0 }, h("div", { class: "failure card" }, h("h2", {}, "The request did not complete"), pre)),
       h("span", { class: "pill bad" }, "Failed")
     );
     this.said.textContent = `The request did not complete. ${message}`;

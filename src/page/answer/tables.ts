@@ -7,7 +7,8 @@ import { h } from "../dom";
 function table(name: string, heads: string[], rows: string[][], isWide = false): HTMLElement {
   return h(
     "div",
-    { class: "grid-frame" },
+    // It can be wider than the page. The arrow keys scroll what has the focus.
+    { class: "grid-frame", tabIndex: 0, attributes: { role: "group", "aria-label": name } },
     h(
       "table",
       { class: isWide ? "grid cookies" : "grid", attributes: { "aria-label": name } },

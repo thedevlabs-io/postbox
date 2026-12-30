@@ -91,7 +91,7 @@ const body = /* html */ `
 
         ${paneStart("headers")}
           <div class="pane-head"><h2>Headers</h2><button class="quiet" id="auto" aria-expanded="false" aria-controls="auto-rows"></button>${bulkEdit("headers")}</div>
-          <div class="grid-frame" id="auto-rows" hidden></div>
+          <div class="grid-frame" id="auto-rows" tabindex="0" role="group" aria-label="Headers that are added by themselves" hidden></div>
           <div class="rows" id="headers"></div>
         </div>
 

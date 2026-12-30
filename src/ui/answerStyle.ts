@@ -2,7 +2,8 @@
 // ABOUTME: The request tab and the view of a recorded call share them, like src/page/answer does.
 
 export const answerStyles = /* css */ `
-  .answer { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+  .answer { display: flex; flex-direction: column; flex: 1 0 auto; min-width: 0; }
+  .split.beside .answer { flex: 1 1 0; min-height: 0; }
   .answer-head {
     display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--sp-3);
     padding: 0 var(--sp-3) 0 6px;
@@ -30,7 +31,7 @@ export const answerStyles = /* css */ `
   .search input { flex: 0 1 260px; min-width: 80px; min-height: 28px; }
   .search .hint { min-width: 64px; padding: 0 var(--sp-2); font-variant-numeric: tabular-nums; }
 
-  .answer-body { flex: 1; min-height: 0; overflow: auto; }
+  .answer-body { flex: 1 0 0; height: 0; min-height: 110px; overflow: auto; }
   .answer-body.framed { display: flex; flex-direction: column; overflow: hidden; }
   .answer-body .grid-frame { margin: var(--sp-3); }
   .answer-note { padding: var(--sp-4); color: var(--muted); }
