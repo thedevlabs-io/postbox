@@ -7,8 +7,36 @@ All notable changes to Postbox are documented here. This project follows
 
 ## [0.4.0] - 2026-12-30
 
+### Added
+
+- **The request tab has the layout of the API clients you know.** One bar with the method,
+  the address and Send. Under it the tabs Params, Authorization, Headers, Body and
+  Settings, and the response below the request.
+  - **Why:** people had to learn where things are. Now they are where you look first.
+  - **Impact:** nothing you could do before is gone. The response was beside the request;
+    a button puts it there again, and Postbox remembers that.
+- **Variables are coloured in the address and in the fields.** Point at one to see its scope
+  and value. This replaces the row of chips. The value of a secret is never shown.
+- **Descriptions** for params, headers and form fields. They are for people, and are never
+  sent.
+- **Bulk Edit** for the same tables, as lines of `key:value`.
+- **Settings per request:** timeout, follow redirects, and how many of them. Without a
+  change, a request behaves as before.
+- **Cancel** a call that is on its way. The history records it as cancelled.
+- **The response** has line numbers, folding, a search, a choice of the type, a tab with
+  the cookies that it sets, and a button that saves the whole body to a file. The value of a
+  secret variable is written as its `{{name}}` in that file.
+- **The headers that are added by themselves** can be shown.
+- **In the sidebar:** a filter, copies of requests and collections, calls grouped by day,
+  and a way to delete one call from the history.
+
 ### Changed
 
+- **Spaces are called collections now**, because that is the word most people know. Only
+  the word changed: your data, your export files and the ids of the commands are as before.
+- **One view in the sidebar** has the collections and the history, in place of two trees.
+- **An HTML response shows its source first.** The preview is one click away.
+- **Text is lighter**, as on our sites. Only the titles of pages are bold.
 - **The panels have The Dev Labs look.** The request tab, the Variables tab and the
   view of a recorded call now have the colours, buttons and fonts of our logo and of
   [thedevlabs.io](https://www.thedevlabs.io), in place of those of your editor theme.
@@ -19,12 +47,20 @@ All notable changes to Postbox are documented here. This project follows
     history stay as they are, and nothing about how secrets are kept has changed.
 - **One orange button per page**: Send, Save or Run again.
 - **The methods are easier to tell apart.** PUT and PATCH had the same colour.
-- **A variable under the URL has a check mark or a cross**, so that you can tell without
-  the colour whether it resolves.
 - **"Run again" stays in sight** while you scroll through a recorded call.
 - **The panels reduce motion** when VS Code's own setting asks for it, not only when the
   system does.
 - **New icon**, flat and sharper: 256 pixels instead of 128.
+
+### Fixed
+
+- **A secret without a value is no longer sent as an empty text.** In VS Code in a browser,
+  the values of secrets can belong to that one browser. The call is not sent now, and
+  Postbox says which secret to enter again.
+  - **Impact:** saving other variables no longer touches what is left of such a secret.
+- **The pages fit into narrow and low windows.** Nothing is cut off from 280 pixels on, or
+  170 in the sidebar.
+- **The dialogs for a new file start in your folder**, and not at the root of the disk.
 
 ### Security
 
@@ -39,8 +75,10 @@ All notable changes to Postbox are documented here. This project follows
 
 ### Internal
 
-- The fonts Geist and Geist Mono come with the extension, so nothing is downloaded. The
-  pages may read only that folder. The preview of a response can't use it.
+- The scripts of the pages are TypeScript modules in `src/page` now, bundled into
+  `dist/page`. That folder also has the fonts Geist and Geist Mono, so nothing is
+  downloaded. The pages may read only that folder. The preview of a response can't use it.
+- New tests open the pages in an installed Chrome, in many sizes.
 - `package.json` names the repo, which is public now.
 - `@vscode/vsce` 3 to 4, which asks for Node 22 or later, `esbuild` 0.20 to 0.28,
   `typescript-eslint` 8.66 to 8.79, and the affected indirect packages to their

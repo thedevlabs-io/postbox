@@ -3,27 +3,37 @@
 ## What this is
 
 Postbox is a VS Code extension (publisher `thedevlabs-io`) that provides an API
-client inside the editor: spaces of requests, variables with `{{substitution}}`,
+client inside the editor: collections of requests, variables with `{{substitution}}`,
 call history, JSON import/export, and code generation. The defining constraint is
-that **secret values never leave the OS keychain** — not into the extension's own
-files, not into exports, not into history, not into generated snippets.
+that **secret values never leave VS Code's secret storage** — not into the extension's
+own files, not into exports, not into history, not into generated snippets.
+
+**People see "collection", the code says "space".** Only labels say collection. Ids,
+stored data, the export format and command ids keep `space`, or older versions and
+older files would no longer fit.
 
 ## Architecture
 
-Bundled by esbuild into a single CJS file. Tests live in `test/`, never beside
-the source. Layers, strictly one-directional — `core/` knows nothing about the
-others, and only `ui/`, `commands/`, `storage/` and `pipeline/` import `vscode`:
+esbuild makes one CJS file of the extension, and one script for each page. Tests live in
+`test/`, never beside the source. Layers, strictly one-directional — `core/` knows
+nothing about the others, and only `ui/`, `commands/`, `storage/` and `pipeline/`
+import `vscode`:
 
 ```
 src/
-  core/       pure logic, no vscode import — unit-tested from test/
+  core/       pure logic, no vscode import — unit-tested from test/, and used by the pages too
     types.ts        the data model + empty-value constructors
     vars.ts         {{name}} substitution, scope precedence, secret masking
     redact.ts       writes {{name}} for a secret in text that we did not write
     urlParams.ts    the query of an address <-> the rows of the table, and how a row is sent
+    bulkEdit.ts     the rows of a table <-> lines of "key:value"; keeps descriptions
     request.ts      RequestDef + scope -> a concrete call (buildRequest/buildPair)
+    autoHeaders.ts  the headers that a call gets without being typed
     send.ts         performs a built request with a timeout, and follows redirects
     redirect.ts     the next call of a redirect; no credential reaches another host
+    bodyType.ts     the kind of an answer, and the name of a file with it
+    pretty.ts       an answer as lines, with the kind of each piece and what folds
+    cookies.ts      reads the cookies that an answer sets
     codegen.ts      curl / fetch / axios rendering
     portability.ts  export/import, defensively parsed
     replay.ts       rebuilds a request from a recorded call
@@ -35,28 +45,32 @@ src/
     sharedFile.ts   one JSON file that every window reads and writes, with a backup beside it
     secrets.ts      the values of secret variables in SecretStorage, with a backup of each
     store.ts        workspace.json + history.json in globalStorage
-  ui/
-    webview.ts            shared page options, font addresses, nonce/CSP/JSON embedding
-    theme.ts              the colours for light, dark and high contrast, and the fonts
-    style.ts              shared stylesheet: type, controls, tables
-    script.ts             shared browser-side helpers: toggle switch, JSON colouring
-    spacesTree.ts         the Spaces sidebar
-    historyTree.ts        the History sidebar
-    requestPanel.ts       request tab lifecycle and message routing
-    requestPanelHtml.ts   its markup/styles/script
-    variablesPanel.ts     the Variables tab
-    variablesPanelHtml.ts its markup/styles/script
-    historyView.ts        read-only view of one recorded call
-    historyViewHtml.ts    its markup/styles/script
-    failure.ts            error messages; a damaged file opens from its message
-  commands/     one file per group: spaces, requestTabs, variables, copy, portability, history, welcome
+  ui/         the extension's side of the pages
+    webview.ts       shared page options, addresses of files, nonce/CSP/JSON embedding
+    pageHtml.ts      the document around every page
+    messages.ts      what the extension and its pages tell each other
+    theme.ts         the colours for light, dark and high contrast, and the fonts
+    style.ts         shared stylesheet: type, controls, tables
+    answerStyle.ts, requestStyle.ts, variableField.ts   styles of parts
+    icons.ts         the line icons
+    *Html.ts         the markup of one page
+    sidebarView.ts, requestPanel.ts, variablesPanel.ts, historyView.ts   lifecycle and messages
+    failure.ts       error messages; a damaged file opens from its message
+  page/       what runs in the browser: one entry file per page, no vscode import
+    dom.ts           elements, icons, tabs, messages
+    variableField.ts colours {{variables}} in a field, with a card on hover
+    answer/          an answer: lines with folding and search, preview, tables
+    request/         the parts of the request tab
+    sidebar/         the tree, and its rows
+  commands/     one file per group: sidebar, spaces, requestTabs, variables, copy, saveResponse, …
   pipeline/
     run.ts        build -> send -> record redacted history -> hand response to the panel
-  extension.ts    activation only: wires store, trees and commands together
+  extension.ts    activation only: wires store, sidebar and commands together
 ```
 
-Keep files small and single-purpose. Webview markup belongs in its own
-`*Html.ts` module, never inline in the file that owns the panel's behaviour.
+Keep files small and single-purpose. Markup belongs in `*Html.ts`, and what a page does
+in `src/page`. A page sets data as text, never as markup: `innerHTML` is only for our own
+icons. `test/style.test.ts` checks that.
 
 ### The secret rule — this is the point of the product
 
@@ -82,6 +96,19 @@ so `buildExport` leaves it out by its place: the Auth fields and the headers in
 `store.setVariables` is the only writer of secret values, and it blanks them in
 the JSON it persists.
 
+What a page may know:
+
+- Only the Variables tab gets the value of a secret. `KnownVariable` has no field for one,
+  so a request tab knows just that it is a secret. The sidebar gets no value at all.
+- The request tab shows an answer as it came. The history and a saved file go through
+  `redactor`, and nothing of the answer is kept on disk otherwise.
+- What someone types into the filter is not kept anywhere.
+
+**A value can be missing.** On a desktop, `SecretStorage` is the keychain of the OS. In a
+browser it can belong to that one browser. So a variable can be in `workspace.json`
+while its value is not here. Such a call is not sent (`blankSecrets`), and a save must
+not take an empty value for an edit: `Secrets.save` leaves the entry and its backup.
+
 ### Windows that still run version 0.2.0
 
 Version 0.2.0 loads the file once and writes its whole memory over it with every
@@ -97,8 +124,32 @@ reloaded, and it can also be opened after this version has saved.
   opened, and removes the value of a variable that was no secret then. So each
   secret has a backup in the keychain too, with the marks of its former values.
 
+Version 0.4.0 added two optional fields: `description` of a row, and `settings` of a
+request. They are missing while they are empty, so that older files stay as they are.
+Versions 0.2.0 and 0.3.0 carry them along. One thing can't be helped: when someone types in
+the **address** in a window with an older version, it makes the params new, without
+their descriptions.
+
 `olderVersion.ts`, `marks`, `held` and the backups of the secrets can go once
 nobody runs 0.2.0 any more.
+
+## The layout
+
+**The owner decided (December 2026) that Postbox has the layout, the order and the common
+terms of the API clients that people already know**, so that nobody has to learn it. Only
+the arrangement: the look stays The Dev Labs, and no name, icon or text of another product
+goes into the interface, the README or the Marketplace.
+
+- No tab or button without a working function. There are no accounts, no sync, no scripts
+  and no mock servers, and nothing hints at them.
+- **Every page fits from 280 pixels on, and the sidebar from 170.** The page itself never
+  scrolls sideways; a wide table or a row of tabs does. `test/fit.test.ts` measures that in an
+  installed Chrome (or `CHROME_PATH`), and is skipped without one.
+- Everything works with the keyboard. The sidebar is a tree with the keys of VS Code's own.
+- No shortcut that a browser takes itself may be the only way to do something, because VS Code
+  runs in a browser too.
+- The menus of the sidebar are VS Code's own: a row names itself in `data-vscode-context`,
+  and `webview/context` in `package.json` lists the commands.
 
 ## The look of the panels
 
@@ -116,16 +167,18 @@ Don't turn this back into theme colours.
   it is `#0e0e10`, never white. Every other button is quiet.
 - Other hues only where they mean something: an outcome, an HTTP method, a kind of JSON
   value. An outcome never depends on the colour alone: it has a word or an icon too.
+- **Text is light:** 400 for all that is read, 500 for buttons, open tabs, labels, table
+  heads and methods, 600 only for the title of a page. Never bold just to stand out.
 - **A masked value is a password field**, so its mask depends on no font and no CSS.
   Nothing shows while a font loads or the theme changes.
 - The Preview of a response is somebody else's page. Don't style it. The frame inherits
   the policy of the page, so whatever the page is allowed, `PREVIEW_POLICY` takes back.
 - The fonts are Geist and Geist Mono, from the `@fontsource-variable` development
   packages. `npm run fonts`, a part of the build, puts them and their licence in
-  `dist/fonts`. That folder is the only one that a page may read.
+  `dist/page`, beside the scripts. That folder is the only one that a page may read.
 - The icon is `media/logo.svg`, drawn as paths. After a change, `npm run icon` writes
   `media/icon.png` (macOS only). `media/activity.svg` is the same shape in one colour.
-- The sidebar, menus, dialogs and the list of a dropdown belong to VS Code or to the OS.
+- Menus, dialogs, the title of the sidebar and the list of a dropdown belong to VS Code or to the OS.
   Never write to the user's settings to colour them.
 
 ## Conventions specific to this repo
@@ -139,7 +192,7 @@ Don't turn this back into theme colours.
   No narration of what the next line does.
 - `npm run lint` (type-aware ESLint) and `npm test` must pass;
   `vscode:prepublish` runs both before building.
-- `dist/extension.js` is the shipped artifact; rebuild before packaging. **F5**
+- `dist/extension.js` and `dist/page` are the shipped artifacts; rebuild before packaging. **F5**
   launches an Extension Development Host, `npm run package` writes the `.vsix`.
 - **The repo is public.** Everybody can read the files, commits and pull requests: no
   real secrets, personal addresses, local paths or names of private repos, and only
