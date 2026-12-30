@@ -365,6 +365,18 @@ test("a secret that is emptied or removed leaves no value in the keychain", asyn
   assert.equal(await inKeychainAfter(plain("token", "1")), "[null,null]");
 });
 
+test("a revoked secret that an old window brings back goes with the next save", async () => {
+  const store = new Store(context);
+  await store.load();
+  const token = { key: "token", value: "invented-old", secret: true };
+  await store.setVariables(GLOBAL_SCOPE, () => [token]);
+  await store.setVariables(GLOBAL_SCOPE, () => [{ ...token, value: "" }]);
+  await context.secrets.store("postbox.secret.global.token", "invented-old");
+  await store.setVariables(GLOBAL_SCOPE, (now) => [...now, { key: "page", value: "1", secret: false }]);
+  assert.equal(await context.secrets.get("postbox.secret.global.token"), undefined);
+  assert.ok(!(await context.secrets.get("postbox.secret-backup.global.token"))?.includes("invented-old"));
+});
+
 test("a description and the settings of a request survive the edits of an old window", async () => {
   const store = await open();
   const params = [{ key: "page", value: "1", enabled: true, description: "Starts with 1" }];

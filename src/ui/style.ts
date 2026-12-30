@@ -149,13 +149,13 @@ const controls = /* css */ `
   }
   button:hover { border-color: var(--field-line-hover); }
   button:active { transform: scale(.98); }
-  button:disabled { opacity: .5; cursor: default; transform: none; }
+  button[aria-disabled="true"] { opacity: .5; cursor: default; transform: none; }
   button.primary {
     color: var(--on-accent);
     background: var(--accent);
     border-color: var(--fill-line);
   }
-  button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+  button.primary:hover:not([aria-disabled="true"]) { background: var(--accent-hover); }
 
   /* Only an icon, inside a row that says what it belongs to. */
   button.icon {
@@ -357,7 +357,7 @@ const controls = /* css */ `
   /* ---- high contrast and motion ---------------------------------------- */
 
   /* These themes have no colour for hover, so it shows as a border. */
-  .vscode-high-contrast button:hover:not(:disabled):not(:focus-visible) {
+  .vscode-high-contrast button:hover:not([aria-disabled="true"]):not(:focus-visible) {
     outline: 1px dashed var(--on-line);
     outline-offset: -1px;
   }

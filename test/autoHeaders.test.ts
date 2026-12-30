@@ -40,6 +40,11 @@ test("a call carries the headers that the table names, with these values", async
     request({ url, headers: typed, auth }),
     request({ url, method: "POST" }),
     request({ url, method: "POST", body: { ...emptyBody(), mode: "text", text: "a" }, auth: { ...auth, kind: "apiKey" } }),
+    request({ url, method: "DELETE" }),
+    request({ url, method: "DELETE", body: { ...emptyBody(), mode: "json", text: "{}" } }),
+    request({ url, method: "OPTIONS" }),
+    request({ url, method: "HEAD" }),
+    request({ url, method: "PATCH" }),
     request({ url, method: "PUT", body: { ...emptyBody(), mode: "json", text: "{}" }, auth: { ...auth, kind: "basic", username: "u" } }),
     request({ url, method: "PATCH", body: { ...emptyBody(), mode: "form" }, auth: { ...auth, token: " " } }),
   ];

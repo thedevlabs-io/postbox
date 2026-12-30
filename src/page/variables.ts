@@ -19,7 +19,8 @@ const saveButton = el<HTMLButtonElement>("save");
 function setDirty(on: boolean): void {
   isDirty = on;
   el("dirty").textContent = on ? "Unsaved changes" : "";
-  saveButton.disabled = !on;
+  // Not `disabled`: that would take the focus away from whoever just pressed it.
+  saveButton.setAttribute("aria-disabled", String(!on));
 }
 
 function valueCell(variable: Variable): { cell: HTMLElement; mask: () => void } {

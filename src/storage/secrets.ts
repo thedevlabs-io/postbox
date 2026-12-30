@@ -47,8 +47,9 @@ export class Secrets {
     if (saved === value && backup?.value === value) {
       return;
     }
-    // Nobody emptied it: there was no value to show. So whatever is left of it stays.
-    if (value === "" && valueOf(entry) === "") {
+    // Nobody emptied it: there was no value to show. So whatever is left of it stays. A value
+    // that is there and not shown is an old copy of a revoked one, and goes.
+    if (value === "" && saved === "" && valueOf(entry) === "") {
       return;
     }
     const known = new Set([...(backup?.known ?? []), markOf(saved), markOf(value)]);

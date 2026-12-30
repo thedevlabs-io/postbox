@@ -101,7 +101,8 @@ export class Tree {
       items.at(0);
     if (current) {
       this.setCurrent(current);
-      if (hadFocus) {
+      // Never out of another page. There, the listener for "focus" brings it back.
+      if (hadFocus && document.hasFocus()) {
         current.focus({ preventScroll: true });
       }
     }

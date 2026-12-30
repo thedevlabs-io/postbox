@@ -7,6 +7,8 @@ import { bringIntoView, h, icon } from "../dom";
 const LINES_PER_PART = 100;
 /** One line can be the whole answer. Its colours would need an element for each piece. */
 const MOST_PIECES = 2000;
+/** So many matches get their mark in one line. The others are only counted. */
+const MOST_MARKS = 1000;
 
 export interface Match {
   line: number;
@@ -91,7 +93,7 @@ export class CodeView {
       }
     }
     this.current = undefined;
-    this.repaint();
+    this.repaint(this.parts.filter((one) => !one.isPlain));
     return matches;
   }
 
@@ -102,11 +104,11 @@ export class CodeView {
       hiding.forEach((at) => this.folded.delete(at));
       this.lay();
     }
+    const before = this.current && this.partWith(this.current.line);
     this.current = match;
-    const part = this.parts.find(({ lines }) => lines.includes(match.line));
+    const part = this.partWith(match.line);
     if (part) {
-      this.colour(part);
-      this.repaint();
+      this.repaint([...new Set([before, part])]);
       const found = part.element.querySelector(".current");
       if (found && this.scroller) {
         // A part that was never in view has only a guessed height, so its place moves once.
@@ -114,6 +116,10 @@ export class CodeView {
         bringIntoView(found, this.scroller, true);
       }
     }
+  }
+
+  private partWith(line: number): Part | undefined {
+    return this.parts.find(({ lines }) => lines.includes(line));
   }
 
   private toggle(line: number): void {
@@ -125,7 +131,7 @@ export class CodeView {
   }
 
   private foldButton(line: number): HTMLElement | null {
-    const part = this.parts.find(({ lines }) => lines.includes(line));
+    const part = this.partWith(line);
     if (part) {
       this.colour(part);
     }
@@ -177,10 +183,12 @@ export class CodeView {
     }
   }
 
-  private repaint(): void {
-    for (const part of this.parts.filter((one) => !one.isPlain)) {
-      part.isPlain = true;
-      this.colour(part);
+  private repaint(parts: (Part | undefined)[]): void {
+    for (const part of parts) {
+      if (part) {
+        part.isPlain = true;
+        this.colour(part);
+      }
     }
   }
 
@@ -200,28 +208,41 @@ export class CodeView {
     const own = line.pieces.reduce((sum, [, piece]) => sum + piece.length, 0);
     const pieces: Piece[] =
       line.pieces.length > MOST_PIECES ? [["text", text]] : [["text", text.slice(0, text.length - own)], ...line.pieces];
-    element.append(...this.marked(pieces, this.matchesIn.get(i) ?? []));
+    element.append(...this.marked(pieces, this.toMark(i)));
     if (this.folded.has(i)) {
       element.append(h("span", { class: "folded" }, " … "));
     }
     return element;
   }
 
-  /** The pieces with their colours, cut where a match starts or ends. */
+  /** The matches of a line, or those around the current one when they are many. */
+  private toMark(line: number): Match[] {
+    const all = this.matchesIn.get(line) ?? [];
+    const at = this.current ? all.indexOf(this.current) : -1;
+    const first = Math.max(0, at - MOST_MARKS / 2);
+    return all.slice(first, first + MOST_MARKS);
+  }
+
+  /** The pieces with their colours, cut where a match starts or ends. Both are in order, so it reads each once. */
   private marked(pieces: Piece[], matches: Match[]): Node[] {
     const nodes: Node[] = [];
     let at = 0;
+    let next = 0;
     for (const [kind, text] of pieces) {
-      const cuts = matches.flatMap(({ start, end }) => [start - at, end - at]).filter((cut) => cut > 0 && cut < text.length);
-      const edges = [0, ...new Set(cuts), text.length];
-      for (let e = 0; e + 1 < edges.length; e++) {
-        const from = at + edges[e];
-        const match = matches.find(({ start, end }) => start <= from && from < end);
-        const content = text.slice(edges[e], edges[e + 1]);
+      const pieceEnd = at + text.length;
+      for (let from = at; from < pieceEnd; ) {
+        while (next < matches.length && matches[next].end <= from) {
+          next++;
+        }
+        const { start, end } = matches[next] ?? { start: pieceEnd, end: pieceEnd };
+        const isMatch = start <= from;
+        const to = Math.min(pieceEnd, isMatch ? end : start);
+        const content = text.slice(from - at, to - at);
         const node = kind === "text" ? document.createTextNode(content) : h("span", { class: `k-${kind}` }, content);
-        nodes.push(match ? h("mark", { class: match === this.current ? "current" : "" }, node) : node);
+        nodes.push(isMatch ? h("mark", { class: matches[next] === this.current ? "current" : "" }, node) : node);
+        from = to;
       }
-      at += text.length;
+      at = pieceEnd;
     }
     return nodes;
   }

@@ -50,12 +50,12 @@ export function openRequest(store: Store, requestId: string): void {
     onReady: () => load(store, tab, tab.held),
     onChange: () => void save(),
     // The history takes the name of the call from what is saved.
-    onSend: (updated) => void save().then(() => runRequest(store, updated)),
+    onSend: (updated) => void runRequest(store, updated, save()),
     onCancel: () => cancelRequest(requestId),
     onRename: (name) =>
       void rename(name).catch((err: unknown) => showFailure("couldn't rename the request.", err)),
     onCodegen: (updated, target) => void copyAsCode(store, updated, target),
-    onCopyResponse: (text) => void copyResponse(text),
+    onCopyResponse: (text, scrub) => void copyResponse(text, scrub),
     onSaveResponse: (answer) =>
       void saveResponse(answer).catch((err: unknown) => showFailure("couldn't save the file.", err)),
     onEditVariables: (spaceId) => void openVariables(store, spaceId),

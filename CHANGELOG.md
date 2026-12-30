@@ -26,6 +26,7 @@ All notable changes to Postbox are documented here. This project follows
 - **The response** has line numbers, folding, a search, a choice of the type, a tab with
   the cookies that it sets, and a button that saves the whole body to a file. The value of a
   secret variable is written as its `{{name}}` in that file.
+  - The buttons that copy the body or the headers do the same now.
 - **The headers that are added by themselves** can be shown.
 - **In the sidebar:** a filter, copies of requests and collections, calls grouped by day,
   and a way to delete one call from the history.
@@ -60,10 +61,16 @@ All notable changes to Postbox are documented here. This project follows
   - **Impact:** saving other variables no longer touches what is left of such a secret.
 - **The pages fit into narrow and low windows.** Nothing is cut off from 280 pixels on, or
   170 in the sidebar.
+- **Nothing gets lost in some rare cases.** A second variable with the name of a
+  secret no longer deletes its value, Beautify keeps all digits of a long number, and
+  Postbox starts at once also when the secret storage first asks for a password.
 - **The dialogs for a new file start in your folder**, and not at the root of the disk.
 
 ### Security
 
+- **More forms of a secret are found in what a server sends back**, before it is stored: the
+  path of an address that is a secret, such as a webhook, HTML and UTF-16 text, and a
+  secret on the border where a long response is cut.
 - **The tools that build Postbox no longer have known vulnerabilities.**
   `npm audit` reported 29 packages (1 critical, 15 high, 13 moderate) and now
   reports none.

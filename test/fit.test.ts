@@ -1,21 +1,16 @@
 // ABOUTME: Opens the pages in Chrome in many sizes, and checks that nothing is cut off or covered.
 // ABOUTME: It needs a Chrome on this computer, or CHROME_PATH. Without one it is skipped.
 
-import { after, before, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
-import { once } from "node:events";
-import type { AddressInfo } from "node:net";
 import { emptyAuth, type HistoryEntry, type KeyValue, type RequestDef, type ResponseSummary } from "../src/core/types";
 import { historyViewHtml } from "../src/ui/historyViewHtml";
 import type { SidebarState, ToRequestPage } from "../src/ui/messages";
 import { requestPanelHtml } from "../src/ui/requestPanelHtml";
 import { sidebarHtml } from "../src/ui/sidebarHtml";
-import type { PageAssets } from "../src/ui/theme";
 import { variablesPanelHtml } from "../src/ui/variablesPanelHtml";
-import { ChromePage, chromePath } from "./support/chrome";
 import { findMisfits } from "./support/fit";
+import { chrome, open, press, skip, tell, usePages } from "./support/pages";
 
 const WIDTHS = [280, 360, 480, 640, 800, 1000, 1400];
 const SIDEBAR_WIDTHS = [170, 220, 300, 420];
@@ -59,62 +54,12 @@ const variables = [
   { key: "token", value: "", secret: true },
 ];
 
-let chrome: ChromePage;
-let server: Server;
-let origin: string;
-
-const htmlOf: Record<string, (assets: PageAssets) => string> = {
+usePages({
   request: requestPanelHtml,
   sidebar: sidebarHtml,
   variables: (assets) => variablesPanelHtml(assets, { scopeId: "g", scopes: [{ id: "g", name: LONG }], variables }),
   history: (assets) => historyViewHtml(assets, entry),
-};
-
-before(async () => {
-  if (!chromePath) {
-    return;
-  }
-  server = createServer((incoming, reply) => {
-    const name = (incoming.url ?? "").slice(1);
-    if (htmlOf[name]) {
-      const at = (file: string): string => `${origin}/${file}`;
-      const assets = { cspSource: origin, sans: at("geist.woff2"), mono: at("geist-mono.woff2"), script: at(`${name}.js`) };
-      reply.setHeader("content-type", "text/html; charset=utf-8").end(htmlOf[name](assets));
-    } else {
-      readFile(`dist/page/${name}`).then((file) => reply.end(file), () => reply.writeHead(404).end());
-    }
-  }).listen(0, "127.0.0.1");
-  await once(server, "listening");
-  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  chrome = await ChromePage.open();
-  await chrome.send("Page.enable");
-  await chrome.send("Page.addScriptToEvaluateOnNewDocument", {
-    source: "window.acquireVsCodeApi = () => ({ postMessage() {}, getState() {}, setState() {} });",
-  });
 });
-after(async () => {
-  if (chromePath) {
-    await chrome.close();
-    server.close().closeAllConnections();
-  }
-});
-
-async function open(page: string): Promise<void> {
-  await chrome.send("Page.navigate", { url: `${origin}/${page}` });
-  await chrome.run(async () => {
-    while (document.readyState !== "complete" || !document.querySelector("script[src]")) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    await document.fonts.ready;
-  });
-}
-const tell = (message: unknown): Promise<void> =>
-  chrome.run(async (data) => {
-    window.postMessage(data);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }, message);
-const press = (selector: string): Promise<void> =>
-  chrome.run((one) => document.querySelector<HTMLElement>(one)?.click(), selector);
 
 /** Goes from the narrow sizes to the wide ones and back, as somebody does who drags the edge. */
 async function fitsEverywhere(what: string, widths = WIDTHS): Promise<void> {
@@ -129,7 +74,6 @@ async function fitsEverywhere(what: string, widths = WIDTHS): Promise<void> {
   assert.deepEqual(misfits, []);
 }
 
-const skip = chromePath ? false : "there is no Chrome here";
 const load = (request: RequestDef): ToRequestPage => ({
   type: "load",
   request,

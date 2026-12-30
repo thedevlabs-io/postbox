@@ -22,7 +22,7 @@ export function rowsToText(rows: KeyValue[]): string {
 }
 
 function parseLine(line: string): KeyValue {
-  const [, off, rest] = /^\s*(\/\/)?\s*(.*)$/.exec(line) ?? [];
+  const [, off, rest] = /^\s*(\/\/)?\s*([^]*)$/.exec(line) ?? [];
   // The first colon that has no backslash before it.
   const key = /^(?:\\[\\:]|[^:])*/.exec(rest)?.[0] ?? "";
   return {

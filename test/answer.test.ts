@@ -141,3 +141,31 @@ test("a file of an answer holds no secret, and otherwise every byte", async () =
   const onTheBorder = Buffer.from("-".repeat(1024 * 1024 - 5) + "s3cret-token");
   assert.ok(!(await redactBytes(onTheBorder, redact)).includes("s3cret"));
 });
+
+test("a file has no secret in it, whatever its letters and its encoding", async () => {
+  for (const value of ["p\u00e4\"ss1w\u00f6rt", "Gr\u00fc\u00dfe\\1234/abc&x", "plain-s3cret", "\u{1f600}\"s3cret"]) {
+    const redact = redactor({ globals: [], space: [{ key: "t", value, secret: true }] });
+    const escaped = value.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+    for (const [text, clean] of [
+      [JSON.stringify({ a: value, b: "\u00e9" }), JSON.stringify({ a: "{{t}}", b: "\u00e9" })],
+      [`<p>${escaped}</p>`, "<p>{{t}}</p>"],
+      [`\u00e9 ${encodeURIComponent(value)}`, "\u00e9 {{t}}"],
+    ]) {
+      assert.equal((await redactBytes(Buffer.from(text), redact)).toString(), clean);
+    }
+    const wide = await redactBytes(Buffer.from(`\ufeffa ${value} b`, "utf16le"), redact);
+    assert.equal(wide.toString("utf16le"), "\ufeffa {{t}} b");
+    const swapped = await redactBytes(Buffer.from(`a ${value} b`, "utf16le").swap16(), redact);
+    assert.equal(swapped.swap16().toString("utf16le"), "a {{t}} b");
+  }
+});
+
+test("a long file is searched in parts, and nothing between them is lost", async () => {
+  const redact = redactor({ globals: [], space: [{ key: "t", value: "s3cret-value", secret: true }] });
+  const part = 1024 * 1024;
+  for (const at of [part - 12, part - 5, part - 1, part, part + 1]) {
+    const text = "x".repeat(at) + "s3cret-value" + "y".repeat(part + 7) + "s3cret-value";
+    const file = await redactBytes(Buffer.from(text), redact);
+    assert.equal(file.toString(), text.replaceAll("s3cret-value", "{{t}}"));
+  }
+});

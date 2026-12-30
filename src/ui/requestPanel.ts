@@ -3,6 +3,7 @@
 
 import * as vscode from "vscode";
 import type { Target } from "../core/codegen";
+import type { Scrub } from "../core/redact";
 import type { RequestDef, ResponseSummary, View } from "../core/types";
 import type { Place, RequestPageMessage, ToRequestPage } from "./messages";
 import { requestPanelHtml } from "./requestPanelHtml";
@@ -17,7 +18,8 @@ export interface PanelCallbacks {
   onCancel(): void;
   onRename(name: string): void;
   onCodegen(request: RequestDef, target: Target): void;
-  onCopyResponse(text: string): void;
+  /** `scrub` is that of the last answer. */
+  onCopyResponse(text: string, scrub: Scrub): void;
   onSaveResponse(answer: ReceivedAnswer): void;
   onEditVariables(spaceId: string): void;
   onView(view: View): void;
@@ -27,7 +29,7 @@ export interface PanelCallbacks {
 export interface ReceivedAnswer {
   bytes: Buffer;
   /** Writes {{name}} for each secret that the call was sent with. */
-  scrub: (text: string) => string;
+  scrub: Scrub;
   headers: [string, string][];
 }
 
@@ -95,7 +97,7 @@ export class RequestPanel {
       case "codegen":
         return callbacks.onCodegen(message.request, message.target);
       case "copyResponse":
-        return callbacks.onCopyResponse(String(message.text));
+        return this.answer && callbacks.onCopyResponse(String(message.text), this.answer.scrub);
       case "saveResponse":
         return this.answer && callbacks.onSaveResponse(this.answer);
       case "variables":

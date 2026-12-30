@@ -35,7 +35,7 @@ function authHeaders(auth: Auth, resolve: (text: string) => string): [string, st
     }
     case "apiKey": {
       const value = resolve(auth.token).trim();
-      const header = auth.headerName.trim() || "X-API-Key";
+      const header = resolve(auth.headerName).trim() || "X-API-Key";
       return value ? [[header, value]] : [];
     }
     default:
@@ -160,6 +160,14 @@ export interface RequestPair {
   credentials: Credentials;
 }
 
+/** The copy for everything that is stored, copied or shown. No secret needs a value for it. */
+export function safeRequest(request: RequestDef, scope: Scope): Pick<RequestPair, "safe" | "secretAddress"> {
+  const masked = maskSecrets(scope);
+  const secretAddress = substitute(request.url, scope).text !== substitute(request.url, masked).text;
+  const safe = buildRequest(request, masked, secretAddress ? writtenUrl : encodedUrl);
+  return { safe: { ...safe, url: readablePlaceholders(safe.url) }, secretAddress };
+}
+
 /**
  * Build the request twice: once for real, once against a scope where secrets
  * resolve to their own name. Searching the finished bytes for a secret cannot
@@ -167,14 +175,7 @@ export interface RequestPair {
  * so the safe copy is constructed rather than derived.
  */
 export function buildPair(request: RequestDef, scope: Scope): RequestPair {
-  const masked = maskSecrets(scope);
-  const secretAddress = substitute(request.url, scope).text !== substitute(request.url, masked).text;
   const live = buildRequest(request, scope);
-  const safe = buildRequest(request, masked, secretAddress ? writtenUrl : encodedUrl);
-  return {
-    live,
-    safe: { ...safe, url: readablePlaceholders(safe.url) },
-    secretAddress,
-    credentials: credentialsIn(request, scope, live, safe),
-  };
+  const { safe, secretAddress } = safeRequest(request, scope);
+  return { live, safe, secretAddress, credentials: credentialsIn(request, scope, live, safe) };
 }

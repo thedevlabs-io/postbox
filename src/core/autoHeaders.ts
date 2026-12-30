@@ -13,15 +13,13 @@ export interface AutoHeader {
 /** What `fetch` in VS Code adds to every call. test/autoHeaders.test.ts compares this with a real one. */
 const ALWAYS: AutoHeader[] = [
   { name: "Host", value: "", why: "The host of the address" },
-  { name: "Connection", value: "keep-alive", why: "Sent with every call" },
   { name: "Accept", value: "*/*", why: "Any kind of answer" },
   { name: "Accept-Language", value: "*", why: "Any language" },
-  { name: "Accept-Encoding", value: "gzip, deflate", why: "The answer can be compressed" },
   { name: "Sec-Fetch-Mode", value: "cors", why: "Sent with every call" },
   { name: "User-Agent", value: "node", why: "The program that calls" },
 ];
 
-export function autoHeaders({ method, headers, body, auth }: RequestDef): AutoHeader[] {
+export function autoHeaders({ method, url, headers, body, auth }: RequestDef): AutoHeader[] {
   const typed = new Set(
     headers.filter((row) => row.enabled).map((row) => row.key.trim().toLowerCase())
   );
@@ -42,9 +40,14 @@ export function autoHeaders({ method, headers, body, auth }: RequestDef): AutoHe
   if (takesBody && type) {
     all.push({ name: "Content-Type", value: type, why: "The kind of the body" });
   }
-  if (takesBody) {
+  // Without a body, only these say that it is empty.
+  if (takesBody && (type || ["POST", "PUT", "PATCH"].includes(method))) {
     all.push({ name: "Content-Length", value: "", why: "The size of the body" });
   }
+  all.push({ name: "Connection", value: method === "HEAD" ? "close" : "keep-alive", why: "Sent with every call" });
+  // Over https there are more of them, and which ones depends on the version of VS Code.
+  const encodings = /^\s*http:/i.test(url) ? "gzip, deflate" : "";
+  all.push({ name: "Accept-Encoding", value: encodings, why: "The answer can be compressed" });
   // A header from the Authorization tab is sent beside a typed one. All others give way to it.
   return [...all, ...ALWAYS].filter((one) => one.why === why || !typed.has(one.name.toLowerCase()));
 }

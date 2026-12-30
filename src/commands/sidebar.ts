@@ -41,7 +41,9 @@ export async function deleteNode(store: Store, id: string): Promise<void> {
 export function openCall(store: Store, id: string): void {
   const entry = store.historyEntries.find((one) => one.id === id);
   if (entry) {
-    HistoryView.show(entry, () => void runCall(store, id));
+    // The entry itself: it can be gone from the history while its tab is still open.
+    const again = (): Promise<void> => runAgain(store, entry, (requestId) => openRequest(store, requestId));
+    HistoryView.show(entry, () => void again().catch((err: unknown) => showFailure("couldn't run the call again.", err)));
   }
 }
 
@@ -53,7 +55,13 @@ export async function runCall(store: Store, id?: string): Promise<void> {
   }
 }
 
+/** What is done with a collection. Without an id it asks for one, or takes all of them. */
+const FOR_COLLECTIONS: SidebarAction[] = ["newRequest", "export", "variables"];
+
 export async function runSidebarAction(store: Store, action: SidebarAction, id?: string): Promise<void> {
+  if (id !== undefined && FOR_COLLECTIONS.includes(action) && !store.space(id)) {
+    return;
+  }
   switch (action) {
     case "newRequest":
       return newRequest(store, id);

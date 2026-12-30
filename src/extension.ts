@@ -84,7 +84,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   if (loaded) {
     // Not awaited: the sidebar must work while the welcome waits for an answer.
     void welcomeOnce(context, store, open).catch((err: unknown) =>
-      showFailure("couldn't create your first space.", err)
+      showFailure("couldn't create your first collection.", err)
     );
   }
 }

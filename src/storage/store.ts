@@ -29,6 +29,7 @@ export class Store {
   private counter = 0;
   /** The secrets without a value here, as `scopeId/key`. */
   private blank = new Set<string>();
+  private lastSearch = 0;
 
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChange = this.changed.event;
@@ -70,11 +71,13 @@ export class Store {
     } finally {
       await this.history.restore();
     }
-    await this.findBlankSecrets();
+    // Not awaited: the storage can wait for a person, and the sidebar must not wait with it.
+    void this.findBlankSecrets();
   }
 
   /** Only to show it. A call looks for itself, so a storage that can't be read is told there. */
   private async findBlankSecrets(): Promise<void> {
+    const search = ++this.lastSearch;
     const blank = new Set<string>();
     try {
       for (const scopeId of [GLOBAL_SCOPE, ...this.spaces.map(({ id }) => id)]) {
@@ -84,7 +87,8 @@ export class Store {
     } catch {
       return;
     }
-    if (!isDeepStrictEqual(blank, this.blank)) {
+    // A later search knows more.
+    if (search === this.lastSearch && !isDeepStrictEqual(blank, this.blank)) {
       this.blank = blank;
       this.changed.fire();
     }
@@ -279,7 +283,10 @@ export class Store {
         await this.secrets.save(scopeId, variable.key, variable.value);
         stored.push({ ...variable, value: "" });
       } else {
-        await this.secrets.remove(scopeId, variable.key);
+        // Two rows can have one name, and the secret one keeps its value.
+        if (!variables.some((v) => v.key === variable.key && v.secret)) {
+          await this.secrets.remove(scopeId, variable.key);
+        }
         stored.push({ ...variable });
       }
     }

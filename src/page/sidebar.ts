@@ -58,6 +58,7 @@ function render(): void {
   }
   const typed = filter.value.trim();
   const isHistory = kept.mode === "history";
+  const hadFocus = list.contains(document.activeElement);
   const nodes = (isHistory ? historyNodes : collectionNodes)(state, typed, act);
   el("foot").hidden = !isHistory || state.history.length === 0;
   list.setAttribute("aria-labelledby", `tab-${kept.mode}`);
@@ -76,6 +77,10 @@ function render(): void {
         button("Create a collection", () => act("newCollection"), { class: "primary" })
       )
     );
+  }
+  // The last row is gone, so there is none that could take the focus.
+  if (hadFocus && nodes.length === 0 && document.hasFocus()) {
+    filter.focus();
   }
 }
 

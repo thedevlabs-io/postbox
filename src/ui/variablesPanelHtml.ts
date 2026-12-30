@@ -44,7 +44,7 @@ const body = /* html */ `
     </div>
     <div class="group actions">
       <span class="hint dirty" id="dirty" role="status"></span>
-      <button class="primary" id="save" disabled>Save</button>
+      <button class="primary" id="save" aria-disabled="true">Save</button>
     </div>
   </div>
 

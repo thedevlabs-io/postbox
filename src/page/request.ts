@@ -71,6 +71,15 @@ const selectTab = tabList(el("reqTabs"), (name) => {
 });
 selectTab("params");
 
+/**
+ * The rows and the address before somebody types in it. Each key press is compared with them, because
+ * on the way from one name to another there is none, and then nothing tells whose description it was.
+ */
+let beforeTyping: { rows: KeyValue[]; inUrl: KeyValue[] } = { rows: [], inUrl: [] };
+function startTyping(): void {
+  beforeTyping = { rows: [...(editor.request?.params ?? [])], inUrl: splitUrl(url.value).params };
+}
+
 function showUrl(): void {
   url.value = joinUrl(editor.request.url, editor.request.params);
   paintUrl();
@@ -105,6 +114,7 @@ function setPlace(place: Place): void {
 function load(request: RequestDef): void {
   editor.request = request;
   showUrl();
+  startTyping();
   params.show(request.params);
   [headers, auth, body, settings].forEach((part) => part.load());
   paint();
@@ -170,10 +180,11 @@ method.addEventListener("change", () => {
   editor.request.method = method.value as Method;
   editor.changed();
 });
+url.addEventListener("focus", startTyping);
 url.addEventListener("input", () => {
   const { base, params: typed } = splitUrl(url.value);
   editor.request.url = base;
-  editor.request.params = mergeFromUrl(editor.request.params, typed);
+  editor.request.params = mergeFromUrl(beforeTyping.rows, typed, beforeTyping.inUrl);
   params.show(editor.request.params);
   editor.changed();
 });

@@ -45,7 +45,7 @@ export const requestStyles = /* css */ `
   .bar > select:focus-visible, .bar .var-field:focus-within { z-index: 1; }
   .bar .primary { min-width: 78px; }
   .bar .stop { color: var(--foreground); background: transparent; border-color: var(--field-line-hover); }
-  .bar .stop:hover:not(:disabled) { background: var(--hover); }
+  .bar .stop:hover:not([aria-disabled="true"]) { background: var(--hover); }
 
   @media (max-width: 420px) {
     .name-line, .bar { padding-inline: var(--sp-3); }

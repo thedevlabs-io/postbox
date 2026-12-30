@@ -26,6 +26,8 @@ test("a secret is found in every form that a server can send back", () => {
     "in JSON inside JSON": JSON.stringify(inJson).slice(3, -3),
     "in JSON inside an address": encodeURIComponent(inJson.slice(1, -1)),
     "in JSON with codes": escaped,
+    "in markup": AWKWARD.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"),
+    "in markup with codes": [...AWKWARD].map((char) => `&#x${char.codePointAt(0)?.toString(16)};`).join(""),
     "in base64": Buffer.from(AWKWARD).toString("base64"),
     "in base64 for an address": Buffer.from(AWKWARD).toString("base64url"),
   };
@@ -82,6 +84,21 @@ test("the host of a secret address is redacted, an everyday word is not", () => 
     secret("dev", "http://api:3000")
   );
   assert.equal(redact("api: https://internal.example/login"), "api: https://{{base}}/login");
+});
+
+test("the path of a secret address is found without its host, and a short one is no secret", () => {
+  const hook = "https://hooks.example/services/T000/B000/XyZinvented123456";
+  const redact = scrub(secret("hook", hook), secret("base", "https://internal.example/v1"));
+  assert.equal(redact("Cannot POST /services/T000/B000/XyZinvented123456"), "Cannot POST {{hook}}");
+  assert.equal(redact("http://hooks.example/services/T000/B000/XyZinvented123456/"), "http://{{hook}}/");
+  assert.equal(redact("no token XyZinvented123456"), "no token {{hook}}");
+  assert.equal(redact("see /v1 and /services"), "see /v1 and /services");
+});
+
+test("the start of a text goes with a secret that stands on the border", () => {
+  const redact = scrub(secret("token", "s3cret-value"));
+  assert.deepEqual(redact.start("abc s3cret-value def s3cret-value", 10), { clean: "abc {{token}}", end: 16 });
+  assert.deepEqual(redact.start("abc s3cret-value", 4), { clean: "abc ", end: 4 });
 });
 
 test("without a value to look for, a text stays as it is", () => {

@@ -112,8 +112,8 @@ on Linux. In a browser, VS Code can keep them for that one browser only. From th
   each resolved secret value is written back as its variable name.
 - **Copy as code** produces `{{placeholders}}` too, so a snippet in a ticket is
   not a live credential.
-- **A response that you save to a file** has `{{token}}` where a server sent the value
-  back.
+- **A response that you save to a file**, or copy with a button, has `{{token}}` where a
+  server sent the value back.
 - **A secret without a value is never sent.** Another computer or browser knows the
   variable but not its value. Postbox then says which one to enter again.
 - **A redirect to another host** gets neither the value nor what you typed into

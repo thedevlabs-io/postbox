@@ -359,3 +359,9 @@ test("a change to one request of version 0.3.0 leaves the other one as it was", 
   assert.deepEqual(requests, [{ ...invoices, params }, other]);
   assert.deepEqual(spaces, before.spaces);
 });
+
+test("a second variable with the name of a secret does not take its value away", async () => {
+  const token = { key: "token", value: "invented", secret: true };
+  await first.setVariables(GLOBAL_SCOPE, () => [token, plain("token", "other")]);
+  assert.deepEqual(await first.withSecrets(GLOBAL_SCOPE), [token, plain("token", "other")]);
+});

@@ -1,15 +1,17 @@
 // ABOUTME: Tests of the request tab and the sidebar, from the messages that their pages send and get.
 // ABOUTME: Above all, no page except the Variables tab gets the value of a secret, and no file of an answer holds one.
 
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { RequestDef, ResponseSummary, Variable } from "../src/core/types";
+import { MAX_STORED_BODY } from "../src/core/send";
+import { activate } from "../src/extension";
 import { GLOBAL_SCOPE, Store } from "../src/storage/store";
 import type { Place, SidebarState } from "../src/ui/messages";
 import { answerIn, context, firstRun, folder, historyFile, recorded, saved, serve, settled } from "./support/session";
-import { answers, clipboard, commands, openView, shown, tabs, Uri, type Message, type WebviewTab } from "./support/vscode";
+import { answers, clipboard, commands, nextTab, openView, shown, tabs, Uri, type Message, type WebviewTab } from "./support/vscode";
 
 const SECRET = "s3cret-token";
 const secrets: Variable[] = [
@@ -165,6 +167,90 @@ test("a call can be cancelled, and the history says so", async (t) => {
   tab.send({ type: "cancel" });
 });
 
+test("a call that is cancelled before it starts is not sent", async (t) => {
+  const { tab, request } = await withSecrets();
+  let calls = 0;
+  const url = await serve(t, (_request, response) => response.end(String(++calls)));
+  const answer = answerIn(tab);
+  tab.send({ type: "send", request: { ...request, url } });
+  tab.send({ type: "cancel" });
+  assert.equal((await answer).message, "You cancelled the call before it was sent.");
+  await settled();
+  assert.equal(calls, 0);
+  // The next one is another call.
+  const next = answerIn(tab);
+  tab.send({ type: "send", request: { ...request, url } });
+  assert.equal((await next).type, "response");
+});
+
+test("a recorded call can be run again after it left the history", async (t) => {
+  const { tab, request } = await withSecrets();
+  let calls = 0;
+  const url = await serve(t, (_request, response) => response.end(String(++calls)));
+  const answer = answerIn(tab);
+  tab.send({ type: "send", request: { ...request, url } });
+  await answer;
+  await settled();
+  const [entry] = await recorded();
+  const opened = nextTab();
+  await commands.executeCommand("postbox.openHistory", { entryId: entry.id });
+  await commands.executeCommand("postbox.deleteCall", { entryId: entry.id });
+  const again = answerIn(tab);
+  (await opened).send({ type: "again" });
+  assert.equal((await again).type, "response");
+  assert.equal(calls, 2);
+});
+
+test("what is copied from an answer has a placeholder where a server repeats a secret", async (t) => {
+  const { tab, request } = await withSecrets();
+  const url = await serve(t, (_request, response) => response.end("ok"));
+  const answer = answerIn(tab);
+  tab.send({ type: "send", request: { ...request, url } });
+  await answer;
+  tab.send({ type: "copyResponse", text: `{"token":"${SECRET}"}` });
+  await settled();
+  assert.equal(clipboard.text, '{"token":"{{token}}"}');
+  assert.ok(shown.some((message) => message.includes("copied as {{name}}")));
+});
+
+test("the first part of a long answer in the history has no half of a secret at its end", async (t) => {
+  const { tab, request } = await withSecrets();
+  const before = "x".repeat(MAX_STORED_BODY - 6);
+  const url = await serve(t, (_request, response) => response.end(`${before}${SECRET} and more`));
+  const answer = answerIn(tab);
+  tab.send({ type: "send", request: { ...request, url } });
+  await answer;
+  await settled();
+  const [entry] = await recorded();
+  assert.equal(entry.response?.body, `${before}{{token}}`);
+  assert.equal(entry.response?.bodyTruncated, true);
+});
+
+test("the extension starts while the secret storage waits for a person", async () => {
+  await withSecrets();
+  context.subscriptions.forEach((subscription) => void subscription.dispose());
+  const asked = mock.method(context.secrets, "get", () => new Promise<string>(() => undefined));
+  try {
+    await activate(context);
+    const sidebar = openView("postbox.spaces");
+    sidebar.send({ type: "ready" });
+    assert.equal(stateOf(sidebar).collections.length, 1);
+  } finally {
+    asked.mock.restore();
+  }
+});
+
+test("a collection that is gone gets no request, and is not taken for all of them", async () => {
+  await withSecrets();
+  const { requests } = await saved();
+  for (const command of ["newRequest", "exportSpace", "editVariables"]) {
+    await commands.executeCommand(`postbox.${command}`, { spaceId: "gone" });
+  }
+  assert.deepEqual((await saved()).requests, requests);
+  assert.ok(!shown.some((message) => message.startsWith("Export")));
+  assert.equal(tabs.length, 1);
+});
+
 test("the settings of a request count for its calls", async (t) => {
   const { tab, request } = await withSecrets();
   const url = await serve(t, (incoming, response) =>
@@ -226,6 +312,15 @@ for (const target of ["curl", "fetch", "axios"]) {
     assert.ok(!clipboard.text.includes(SECRET) && !clipboard.text.includes("only for people"));
   });
 }
+
+test("a request can be copied as code while a secret has no value here", async () => {
+  const { tab, request } = await withSecrets();
+  await new Store(context).setVariables(GLOBAL_SCOPE, () => [{ key: "hook", value: "", secret: true }]);
+  await settled();
+  tab.send({ type: "codegen", request: { ...request, url: "{{hook}}" }, target: "curl" });
+  await settled();
+  assert.match(clipboard.text, /{{hook}}/);
+});
 
 test("a description is never sent", async (t) => {
   const { tab, request } = await withSecrets();

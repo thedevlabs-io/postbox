@@ -40,6 +40,7 @@ export class AnswerView {
     private readonly corner: HTMLElement,
     private readonly actions: Actions
   ) {
+    host.tabIndex = -1;
     host.addEventListener("keydown", (event) => {
       if (hasMod(event) && event.key.toLowerCase() === "f" && !event.shiftKey && !event.altKey) {
         event.preventDefault();
@@ -103,7 +104,8 @@ export class AnswerView {
     const notice = [warning, cut].filter(Boolean).join(" ");
     this.notice.textContent = notice;
     this.notice.hidden = notice === "";
-    this.host.replaceChildren(
+    this.replaceAll(
+      this.body,
       h(
         "div",
         { class: "answer-head" },
@@ -128,9 +130,19 @@ export class AnswerView {
     this.body.scrollTop = 0;
   }
 
+  /** Whoever was in here with the keyboard stays: where they were, or in `next` when that is gone. */
+  private replaceAll(next: HTMLElement, ...content: Node[]): void {
+    const focused = this.host.contains(document.activeElement) ? (document.activeElement as HTMLElement) : undefined;
+    this.host.replaceChildren(...content);
+    if (focused) {
+      (focused.isConnected && focused !== this.host ? focused : next).focus({ preventScroll: true });
+    }
+  }
+
   private plain(content: HTMLElement, state?: HTMLElement): void {
     this.response = undefined;
-    this.host.replaceChildren(
+    this.replaceAll(
+      this.host,
       h(
         "div",
         { class: "answer-head" },

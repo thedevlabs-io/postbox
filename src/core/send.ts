@@ -14,6 +14,7 @@ function responseHeaders(headers: Headers): [string, string][] {
   return out;
 }
 
+export const NOT_SENT = "You cancelled the call before it was sent.";
 export const CANCELLED = "You cancelled the call. The server can have received it.";
 
 export interface Failure {

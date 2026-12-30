@@ -4,8 +4,8 @@
 import * as vscode from "vscode";
 import { buildPair, namesIn } from "../core/request";
 import { blankSecrets } from "../core/vars";
-import { failureOf, send, sendOptions } from "../core/send";
-import { redactor } from "../core/redact";
+import { failureOf, MAX_STORED_BODY, NOT_SENT, send, sendOptions } from "../core/send";
+import { OVERLAP, redactor, type Scrub } from "../core/redact";
 import type { HistoryEntry, RequestDef, ResponseSummary } from "../core/types";
 import type { Store } from "../storage/store";
 import { reasonOf, showFailure } from "../ui/failure";
@@ -16,6 +16,13 @@ function scrubbed(response: ResponseSummary, scrub: (text: string) => string): R
   return JSON.parse(JSON.stringify(response), (_field, value: unknown) =>
     typeof value === "string" ? scrub(value) : value
   ) as ResponseSummary;
+}
+
+/** The first part of a long body for the history. */
+function firstPart(bytes: Buffer, scrub: Scrub): string {
+  // As a stream, it leaves out half a character at the end.
+  const read = (end: number): string => new TextDecoder().decode(bytes.subarray(0, end), { stream: true });
+  return scrub.start(read(MAX_STORED_BODY + OVERLAP), read(MAX_STORED_BODY).length).clean;
 }
 
 /** The calls that are on their way, by the id of their request. */
@@ -42,7 +49,18 @@ function started(requestId: string): { call: AbortController; over: () => void }
   };
 }
 
-export async function runRequest(store: Store, request: RequestDef): Promise<void> {
+/** `ready` is what has to end before, such as a save. The call can be cancelled from now on. */
+export async function runRequest(store: Store, request: RequestDef, ready?: Promise<void>): Promise<void> {
+  const { call, over } = started(request.id);
+  try {
+    await ready;
+    await run(store, request, call.signal);
+  } finally {
+    over();
+  }
+}
+
+async function run(store: Store, request: RequestDef, cancelled: AbortSignal): Promise<void> {
   // The tab can be closed before the answer comes, and a closed tab throws.
   const openTab = (): RequestPanel | undefined => RequestPanel.get(request.id);
   const report = (message: string): void => {
@@ -60,6 +78,12 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
     scope = await store.scopeFor(request.spaceId);
   } catch (err) {
     report(`Couldn't read the secret variables: ${reasonOf(err)}`);
+    return;
+  }
+
+  // The secret storage can wait for a person, for example with a question for a password.
+  if (cancelled.aborted) {
+    report(NOT_SENT);
     return;
   }
 
@@ -83,11 +107,10 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
 
   openTab()?.pending();
   const config = vscode.workspace.getConfiguration();
-  const { call, over } = started(request.id);
   const options = sendOptions(
     request.settings,
     config.get<number>("postbox.request.timeoutMs", 30000),
-    call.signal
+    cancelled
   );
   const keepBody = config.get<boolean>("postbox.history.storeResponseBodies", true);
 
@@ -112,20 +135,18 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
     openTab()?.respond(response, live.missing, { bytes, scrub });
     const kept: ResponseSummary = {
       ...response,
-      body: keepBody ? response.body : "",
+      body: !keepBody ? "" : response.bodyTruncated ? firstPart(bytes, scrub) : response.body,
       bodyTruncated: response.bodyTruncated || !keepBody,
       // It names a host, which can tell a part of a secret address.
       notice: secretAddress ? undefined : response.notice,
     };
     entry.response = scrubbed(kept, scrub);
   } catch (err) {
-    const failure = failureOf(err, options.timeoutMs, call.signal.aborted);
+    const failure = failureOf(err, options.timeoutMs, cancelled.aborted);
     // An error can quote a header with its value.
     const message = scrub(failure.message);
     report(message);
     entry.error = secretAddress ? failure.code : message;
-  } finally {
-    over();
   }
   await store
     .addHistory(entry)

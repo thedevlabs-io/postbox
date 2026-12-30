@@ -87,7 +87,8 @@ such search, which is exactly how the first version leaked.
 Data we did not construct (response bodies, headers and error messages) is
 scrubbed with `redactor`. A server can send a value back encoded for an address,
 for JSON or as base64, so `redact.ts` compares text and value without their
-encodings. It also finds the host of a secret address.
+encodings. It also finds the host and the path of a secret address, because in a webhook the
+path is the credential.
 
 A credential that was typed in without a variable is no secret value to the code,
 so `buildExport` leaves it out by its place: the Auth fields and the headers in
@@ -100,14 +101,16 @@ What a page may know:
 
 - Only the Variables tab gets the value of a secret. `KnownVariable` has no field for one,
   so a request tab knows just that it is a secret. The sidebar gets no value at all.
-- The request tab shows an answer as it came. The history and a saved file go through
-  `redactor`, and nothing of the answer is kept on disk otherwise.
+- The request tab shows an answer as it came. The history, a saved file and whatever the
+  copy buttons put on the clipboard go through `redactor`. Text that someone selects and
+  copies does not.
 - What someone types into the filter is not kept anywhere.
 
 **A value can be missing.** On a desktop, `SecretStorage` is the keychain of the OS. In a
 browser it can belong to that one browser. So a variable can be in `workspace.json`
 while its value is not here. Such a call is not sent (`blankSecrets`), and a save must
-not take an empty value for an edit: `Secrets.save` leaves the entry and its backup.
+not take an empty value for an edit: `Secrets.save` leaves the backup. Only a value that was
+revoked and that an old window brought back is deleted.
 
 ### Windows that still run version 0.2.0
 
@@ -128,7 +131,8 @@ Version 0.4.0 added two optional fields: `description` of a row, and `settings` 
 request. They are missing while they are empty, so that older files stay as they are.
 Versions 0.2.0 and 0.3.0 carry them along. One thing can't be helped: when someone types in
 the **address** in a window with an older version, it makes the params new, without
-their descriptions.
+their descriptions. And a call that was deleted here can come back when a window with 0.2.0
+records its next one, because that window still has it.
 
 `olderVersion.ts`, `marks`, `held` and the backups of the secrets can go once
 nobody runs 0.2.0 any more.
@@ -144,7 +148,8 @@ goes into the interface, the README or the Marketplace.
   and no mock servers, and nothing hints at them.
 - **Every page fits from 280 pixels on, and the sidebar from 170.** The page itself never
   scrolls sideways; a wide table or a row of tabs does. `test/fit.test.ts` measures that in an
-  installed Chrome (or `CHROME_PATH`), and is skipped without one.
+  installed Chrome (or `CHROME_PATH`), and is skipped without one. `test/pages.test.ts` uses
+  the pages there with real keys.
 - Everything works with the keyboard. The sidebar is a tree with the keys of VS Code's own.
 - No shortcut that a browser takes itself may be the only way to do something, because VS Code
   runs in a browser too.

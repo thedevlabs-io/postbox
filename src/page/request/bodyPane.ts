@@ -2,6 +2,7 @@
 // ABOUTME: Changing the kind keeps what was typed for the others.
 
 import type { BodyMode } from "../../core/types";
+import { prettyJson, textOf } from "../../core/pretty";
 import { el, formatBytes } from "../dom";
 import type { Editor, Part } from "./editor";
 import { RowsTable } from "./rowsTable";
@@ -68,10 +69,12 @@ export class BodyPane implements Part {
 
   private format(): void {
     const { body } = this.editor.request;
-    try {
-      body.text = JSON.stringify(JSON.parse(body.text), null, 2);
+    // Not with `JSON.stringify`, which would round a long number.
+    const lines = prettyJson(body.text);
+    if (lines) {
+      body.text = lines.map(textOf).join("\n");
       this.text.value = body.text;
-    } catch {
+    } else {
       this.failure = FORMAT_FAILED;
     }
     this.editor.changed();
