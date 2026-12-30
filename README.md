@@ -47,7 +47,7 @@ To add variables, click the variables icon on a space, or run
 ```
 ┌────────────────────────────────────────────────────────────┐
 │ [GET ▾] {{base}}/users?id={{userId}}   Send  Copy as…  …   │
-│ {{base}} {{userId}}          ← ✓ if defined, ✕ if not       │
+│ {{base}} {{userId}}          ← ✓ if defined, ✕ if not      │
 ├──────────────────────────┬─────────────────────────────────┤
 │ Params│Headers│Body│Auth │ 200 OK · 143 ms · 1.2 KB        │
 │                          │ Pretty│Raw│Preview│Headers      │

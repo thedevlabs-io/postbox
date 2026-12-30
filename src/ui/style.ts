@@ -34,11 +34,8 @@ const controls = /* css */ `
     background: var(--background);
     overflow: hidden;
   }
-  *, *::before, *::after {
-    box-sizing: border-box;
-    scrollbar-width: thin;
-    scrollbar-color: var(--field-line) transparent;
-  }
+  *, *::before, *::after { box-sizing: border-box; scrollbar-width: thin; }
+  body * { scrollbar-color: var(--field-line) transparent; }
   ::selection { background: var(--selection); color: var(--on-selection); }
   [hidden] { display: none !important; }
   p { margin: 0; }
@@ -124,8 +121,15 @@ const controls = /* css */ `
   select { padding-right: var(--sp-2); }
   option { color: var(--foreground); background: var(--card); }
 
-  :focus { outline: none; }
-  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  /* Up to 1.103, VS Code has rules for a focused input, select and textarea that are
+     stronger than a bare :focus-visible. */
+  :focus, input:focus, textarea:focus, select:focus { outline: none; }
+  :focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  /* A scrolling area reaches the edge of the page, where a ring around it is cut off. */
+  .scroll:focus-visible { outline-offset: -2px; }
 
   /* Quiet, unless it says otherwise. An area has one primary button: its main action. */
   button {
@@ -276,7 +280,7 @@ const controls = /* css */ `
   .pill svg { flex: none; }
   .pill.ok, .pill.bad {
     background: color-mix(in srgb, currentColor var(--tint), transparent);
-    border-color: color-mix(in srgb, currentColor 40%, transparent);
+    border-color: color-mix(in srgb, currentColor var(--tone-line), transparent);
   }
   .ok { color: var(--green); }
   .bad { color: var(--red); }
@@ -305,7 +309,7 @@ const controls = /* css */ `
   .banner.warn {
     color: var(--foreground);
     background: color-mix(in srgb, var(--yellow) var(--tint), transparent);
-    border-bottom-color: color-mix(in srgb, var(--yellow) 45%, transparent);
+    border-bottom-color: color-mix(in srgb, var(--yellow) var(--tone-line), transparent);
   }
   .banner.warn::before, .failure strong::before {
     content: "!" / "";

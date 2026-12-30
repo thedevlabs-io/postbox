@@ -30,7 +30,7 @@ ${baseStyles(assets)}
      right and drop to their own line when the tab is too narrow for both. */
   .bar .address { flex: 1 1 320px; min-width: 0; }
   .bar .actions { margin-left: auto; }
-  .method { min-width: 100px; flex: none; font-weight: 600; }
+  .method { min-width: 92px; flex: none; font-weight: 600; }
   .url { flex: 1 1 160px; min-width: 0; }
 
   .chips {
@@ -148,7 +148,7 @@ ${baseStyles(assets)}
   .failure {
     margin: var(--sp-4);
     padding: var(--sp-3) var(--sp-4);
-    border-color: color-mix(in srgb, var(--red) 60%, transparent);
+    border-color: color-mix(in srgb, var(--red) var(--tone-line), transparent);
   }
   .failure strong { display: flex; align-items: center; margin-bottom: var(--sp-1); font-weight: 600; }
   .failure strong::before { color: var(--red); }

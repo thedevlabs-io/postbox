@@ -66,6 +66,12 @@ test("each page has one primary button", () => {
   }
 });
 
+test("the focus ring wins over the rules that VS Code had for a focused field", () => {
+  for (const field of ["input", "textarea", "select"]) {
+    assert.match(pages.request, new RegExp(`^ {2}:focus-visible,.* ${field}:focus-visible`, "m"));
+  }
+});
+
 type Rgb = [number, number, number];
 
 const rgb = (hex: string): Rgb =>

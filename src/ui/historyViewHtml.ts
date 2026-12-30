@@ -16,8 +16,14 @@ export function historyViewHtml(assets: PageAssets, entry: HistoryEntry): string
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
 ${baseStyles(assets)}
-  body { display: flex; flex-direction: column; }
-  .actions { gap: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); }
+  /* The window scrolls, not a part of the page: that takes the keyboard without a click. */
+  body { height: auto; overflow: visible; }
+  .actions {
+    position: sticky; top: 0; z-index: 1;
+    gap: var(--sp-2) var(--sp-3);
+    background: var(--background);
+    border-bottom: 1px solid var(--border);
+  }
   .head { padding: var(--sp-4); background: var(--panel); border-bottom: 1px solid var(--border); }
   .line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); }
   .method { font-weight: 600; }
@@ -33,7 +39,7 @@ ${baseStyles(assets)}
   <button class="primary" id="again">Run again</button>
   <span class="hint">Re-sends this call. Variables resolve again from the keychain.</span>
 </div>
-<div class="scroll" id="root"></div>
+<div id="root"></div>
 <script nonce="${n}" type="application/json" id="d">${data}</script>
 <script nonce="${n}">
 ${baseScript}

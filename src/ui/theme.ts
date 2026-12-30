@@ -81,7 +81,9 @@ export const theme = /* css */ `
     --field-line-hover: color-mix(in srgb, var(--foreground) 40%, transparent);
     --card-line: color-mix(in srgb, var(--border) 60%, transparent);
     --hover: color-mix(in srgb, var(--foreground) 7%, transparent);
+    /* How much of a colour is in the fill and in the border of a pill or a notice. */
     --tint: 12%;
+    --tone-line: 45%;
     --selection: var(--accent);
     --on-selection: var(--on-accent);
     /* A border that only high contrast shows, around what is filled or selected. */
@@ -118,6 +120,7 @@ export const theme = /* css */ `
     --card-line: var(--vscode-contrastBorder);
     --hover: transparent;
     --tint: 0%;
+    --tone-line: 100%;
     --selection: var(--vscode-editor-selectionBackground);
     --on-selection: var(--vscode-editor-selectionForeground);
     --fill-line: var(--vscode-contrastBorder);
@@ -125,4 +128,8 @@ export const theme = /* css */ `
   }
   body.vscode-high-contrast { color-scheme: dark; }
   body.vscode-high-contrast-light { color-scheme: light; }
+
+  /* The scrollbar of the window is outside of the body, where the tokens are not known. */
+  html { color-scheme: dark; scrollbar-color: GrayText Canvas; }
+  html:has(> body.vscode-light), html:has(> body.vscode-high-contrast-light) { color-scheme: light; }
 `;
