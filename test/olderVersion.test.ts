@@ -364,3 +364,41 @@ test("a secret that is emptied or removed leaves no value in the keychain", asyn
   await inKeychainAfter(token("s3cret"));
   assert.equal(await inKeychainAfter(plain("token", "1")), "[null,null]");
 });
+
+test("a revoked secret that an old window brings back goes with the next save", async () => {
+  const store = new Store(context);
+  await store.load();
+  const token = { key: "token", value: "invented-old", secret: true };
+  await store.setVariables(GLOBAL_SCOPE, () => [token]);
+  await store.setVariables(GLOBAL_SCOPE, () => [{ ...token, value: "" }]);
+  await context.secrets.store("postbox.secret.global.token", "invented-old");
+  await store.setVariables(GLOBAL_SCOPE, (now) => [...now, { key: "page", value: "1", secret: false }]);
+  assert.equal(await context.secrets.get("postbox.secret.global.token"), undefined);
+  assert.ok(!(await context.secrets.get("postbox.secret-backup.global.token"))?.includes("invented-old"));
+});
+
+test("a description and the settings of a request survive the edits of an old window", async () => {
+  const store = await open();
+  const params = [{ key: "page", value: "1", enabled: true, description: "Starts with 1" }];
+  await store.updateRequest("users", (now) => ({ ...now, params, settings: { timeoutMs: 5000 } }));
+  // It carries along the fields that it does not know.
+  const old = await openOld();
+  await typeInOld(old, "users", "/from-0.2.0");
+  await typeInOld(old, "orders", "/from-0.2.0-too");
+
+  const { requests: now } = (await open()).snapshot;
+  const users = now.find(({ id }) => id === "users");
+  assert.equal(users?.url, "/from-0.2.0");
+  assert.deepEqual(users?.params, params);
+  assert.deepEqual(users?.settings, { timeoutMs: 5000 });
+  assert.equal(now.length, 3);
+});
+
+test("what an older version saved is not touched until someone changes it", async () => {
+  const before = await saved();
+  const store = await open();
+  await type(store, "orders", "/changed");
+  const { requests: now } = await saved();
+  assert.deepEqual(now.filter(({ id }) => id !== "orders"), before.requests.filter(({ id }) => id !== "orders"));
+  assert.ok(now.every((request) => !("settings" in request)));
+});

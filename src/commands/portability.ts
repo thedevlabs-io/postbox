@@ -10,6 +10,7 @@ import {
   uniqueName,
 } from "../core/portability";
 import type { Store } from "../storage/store";
+import { suggestFile } from "./suggestFile";
 import { fillMissingSecrets } from "./variables";
 
 /** Export everything, or a single space when one is named. */
@@ -23,9 +24,9 @@ export async function exportSpaces(store: Store, spaceId?: string): Promise<void
     ? `${only.name.replace(/[^\w.-]+/g, "-").toLowerCase()}.postbox.json`
     : "postbox-export.json";
   const target = await vscode.window.showSaveDialog({
-    title: only ? `Export "${only.name}"` : "Export Postbox spaces",
+    title: only ? `Export "${only.name}"` : "Export Postbox collections",
     filters: { JSON: ["json"] },
-    defaultUri: vscode.Uri.file(fileName),
+    defaultUri: suggestFile(fileName),
   });
   if (!target) {
     return;
@@ -46,13 +47,13 @@ export async function exportSpaces(store: Store, spaceId?: string): Promise<void
   const typed = requestsWithTypedCredentials(scoped);
   const alsoLeftOut = typed.length > 0 ? ` Typed credentials were left out of: ${typed.join(", ")}.` : "";
   void vscode.window.showInformationMessage(
-    `Postbox: exported without the values of secret variables. Headers, params and bodies are in the file as you typed them, so look through it before you commit it.${alsoLeftOut}`
+    `Postbox: exported without the values of secret variables. Headers, params, bodies and descriptions are in the file as you typed them, so look through it before you commit it.${alsoLeftOut}`
   );
 }
 
 export async function importSpaces(store: Store): Promise<void> {
   const picked = await vscode.window.showOpenDialog({
-    title: "Import Postbox spaces",
+    title: "Import Postbox collections",
     filters: { JSON: ["json"] },
     canSelectMany: false,
   });
@@ -83,7 +84,7 @@ export async function importSpaces(store: Store): Promise<void> {
   await store.importSpaces(spaces, parsed.globals);
 
   const needed = secretsNeedingValues(parsed);
-  const summary = `Postbox: imported ${spaces.length} space${spaces.length === 1 ? "" : "s"}.`;
+  const summary = `Postbox: imported ${spaces.length} collection${spaces.length === 1 ? "" : "s"}.`;
   if (needed.length === 0) {
     void vscode.window.showInformationMessage(summary);
     return;

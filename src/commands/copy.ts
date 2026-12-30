@@ -1,35 +1,35 @@
-// ABOUTME: "Copy as…" — asks which form to copy, then puts the redacted request on the clipboard.
+// ABOUTME: Copies the request as curl, fetch or axios, and the response as it is shown.
 // ABOUTME: Always the safe twin, so a snippet pasted into a ticket carries {{placeholders}}.
 
 import * as vscode from "vscode";
-import { buildPair } from "../core/request";
-import { generate, TARGETS } from "../core/codegen";
+import { safeRequest } from "../core/request";
+import { generate, type Target } from "../core/codegen";
 import type { RequestDef } from "../core/types";
 import type { Store } from "../storage/store";
 
-export async function copyAsCode(store: Store, request: RequestDef): Promise<void> {
-  const picked = await vscode.window.showQuickPick(
-    TARGETS.map((t) => ({ label: t.label, id: t.id })),
-    { title: "Copy this request as…" }
-  );
-  if (!picked) {
-    return;
-  }
-  const scope = await store.scopeFor(request.spaceId);
+export async function copyAsCode(store: Store, request: RequestDef, target: Target): Promise<void> {
   let safe;
   try {
-    safe = buildPair(request, scope).safe;
+    safe = safeRequest(request, await store.scopeFor(request.spaceId)).safe;
   } catch {
     void vscode.window.showErrorMessage("Postbox: that URL isn't valid yet.");
     return;
   }
-  await vscode.env.clipboard.writeText(generate(picked.id, safe));
+  await vscode.env.clipboard.writeText(generate(target, safe));
   void vscode.window.showInformationMessage(
-    `Postbox: copied as ${picked.label}. Secret values are left as {{placeholders}}.`
+    `Postbox: copied as ${target}. Secret values are left as {{placeholders}}.`
   );
 }
 
-export async function copyResponse(text: string): Promise<void> {
-  await vscode.env.clipboard.writeText(text);
-  void vscode.window.setStatusBarMessage("Postbox: response copied", 2000);
+/** A server can send a secret back. It is copied as {{name}}, like it is saved to a file. */
+export async function copyResponse(text: string, scrub: (text: string) => string): Promise<void> {
+  const clean = scrub(text);
+  await vscode.env.clipboard.writeText(clean);
+  if (clean === text) {
+    void vscode.window.setStatusBarMessage("Postbox: response copied", 2000);
+  } else {
+    void vscode.window.showInformationMessage(
+      "Postbox: response copied. It held the value of a secret variable, which is copied as {{name}}."
+    );
+  }
 }

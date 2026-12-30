@@ -151,3 +151,38 @@ test("secrets needing values are named per scope", () => {
   if (!parsed) return;
   assert.deepEqual(secretsNeedingValues(parsed), ["thedevlabs.token"]);
 });
+
+test("descriptions and settings survive the round trip, and a file without them imports as before", () => {
+  const described = workspace();
+  const row = { key: "X-Trace", value: "1", enabled: false, description: "For the logs" };
+  Object.assign(described.requests[0], { headers: [row], settings: { timeoutMs: 5000, followRedirects: false } });
+  const file = JSON.parse(JSON.stringify(buildExport(described, "2026-08-07T00:00:00Z"))) as unknown;
+  const [imported] = parseImport(file)?.spaces[0].requests ?? [];
+  assert.deepEqual(imported.headers, [row]);
+  assert.deepEqual(imported.settings, { timeoutMs: 5000, followRedirects: false });
+
+  const [plain] = parseImport(JSON.parse(JSON.stringify(buildExport(workspace(), "now"))))?.spaces[0].requests ?? [];
+  assert.ok(!("settings" in plain));
+  assert.deepEqual(plain.params, [{ key: "page", value: "1", enabled: true }]);
+});
+
+test("junk in the new fields of a file is dropped", () => {
+  const file = JSON.parse(JSON.stringify(buildExport(workspace(), "now"))) as {
+    spaces: { requests: Record<string, unknown>[] }[];
+  };
+  const [request] = file.spaces[0].requests;
+  request.params = [{ key: "a", value: "1", enabled: true, description: { text: "x" } }];
+  request.settings = { timeoutMs: "soon", followRedirects: "no", maxRedirects: -1, other: "x" };
+  const [imported] = parseImport(file)?.spaces[0].requests ?? [];
+  assert.deepEqual(imported.params, [{ key: "a", value: "1", enabled: true }]);
+  assert.equal(imported.settings, undefined);
+});
+
+test("the description of a header stays when its typed credential is left out", () => {
+  const typed = workspace();
+  const row = { key: "Authorization", value: "Bearer typed-key", enabled: true, description: "From the team page" };
+  typed.requests[0].headers = [row];
+  const text = JSON.stringify(buildExport(typed, "now"));
+  assert.ok(!text.includes("typed-key"));
+  assert.ok(text.includes("From the team page"));
+});

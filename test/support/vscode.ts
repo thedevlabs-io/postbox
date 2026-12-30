@@ -18,11 +18,15 @@ export class EventEmitter<T> {
 
   readonly event = (listener: (event: T) => unknown): Disposable => {
     this.listeners.push(listener);
-    return new Disposable(() => this.listeners.splice(this.listeners.indexOf(listener), 1));
+    return new Disposable(() => {
+      const at = this.listeners.indexOf(listener);
+      return at >= 0 && this.listeners.splice(at, 1);
+    });
   };
 
   fire(event: T): void {
-    this.listeners.forEach((listener) => listener(event));
+    // A listener can leave while it is told.
+    [...this.listeners].forEach((listener) => listener(event));
   }
 }
 
@@ -31,6 +35,10 @@ export class Uri {
 
   static file(path: string): Uri {
     return new Uri(path);
+  }
+
+  toString(): string {
+    return `file://${this.fsPath}`;
   }
 
   static joinPath(base: Uri, ...parts: string[]): Uri {
@@ -45,16 +53,6 @@ export class RelativePattern {
   ) {}
 }
 
-export class TreeItem {
-  constructor(readonly label: string) {}
-}
-export class ThemeIcon {
-  constructor(readonly id: string) {}
-}
-export class MarkdownString {
-  constructor(readonly value: string) {}
-}
-export const TreeItemCollapsibleState = { None: 0, Expanded: 2 };
 export const ViewColumn = { Active: -1 };
 
 /** What the next dialogs get back. With nothing left, a dialog counts as dismissed. */
@@ -72,6 +70,7 @@ export interface Message {
   [field: string]: unknown;
 }
 
+/** A page: a tab, or the view in the sidebar. */
 export class WebviewTab {
   readonly posted: Message[] = [];
   private readonly sent = new EventEmitter<Message>();
@@ -81,6 +80,9 @@ export class WebviewTab {
   private isClosed = false;
   private readonly page = {
     html: "",
+    options: {},
+    cspSource: "https://webview.test",
+    asWebviewUri: (uri: Uri): string => `https://webview.test${uri.fsPath}`,
     postMessage: (message: Message): void => {
       this.posted.push(message);
       this.sent.fire(message);
@@ -88,6 +90,12 @@ export class WebviewTab {
     onDidReceiveMessage: this.received.event,
   };
   readonly onDidDispose = this.closed.event;
+  readonly onDidChangeViewState = new EventEmitter<void>().event;
+
+  /** The tab that was opened last is in front. */
+  get active(): boolean {
+    return tabs.at(-1) === this;
+  }
 
   constructor(public title: string) {}
 
@@ -102,13 +110,20 @@ export class WebviewTab {
 
   dispose(): void {
     this.isClosed = true;
-    tabs.splice(tabs.indexOf(this), 1);
+    tabs.splice(0, tabs.length, ...tabs.filter((tab) => tab !== this));
     this.closed.fire();
   }
 
-  /** The next message from the extension to the page in the tab. */
-  next(): Promise<Message> {
-    return new Promise((resolve) => this.sent.event(resolve));
+  /** The next message from the extension to the page, or the next one of a type. */
+  next(type?: string): Promise<Message> {
+    return new Promise((resolve) => {
+      const waiting = this.sent.event((message) => {
+        if (type === undefined || message.type === type) {
+          waiting.dispose();
+          resolve(message);
+        }
+      });
+    });
   }
 
   /** A message from the page in the tab to the extension. */
@@ -124,12 +139,18 @@ export function nextTab(): Promise<WebviewTab> {
   return new Promise((resolve) => opened.event(resolve));
 }
 
-interface TreeProvider {
-  getChildren(node?: unknown): TreeItem[];
-  onDidChangeTreeData: EventEmitter<void>["event"];
+interface ViewProvider {
+  resolveWebviewView(view: WebviewTab): void;
 }
 
-export const trees = new Map<string, TreeProvider>();
+const views = new Map<string, ViewProvider>();
+
+/** What happens when someone opens the sidebar. */
+export function openView(id: string): WebviewTab {
+  const view = new WebviewTab("");
+  views.get(id)?.resolveWebviewView(view);
+  return view;
+}
 
 export const window = {
   showInformationMessage: ask,
@@ -140,8 +161,8 @@ export const window = {
   showInputBox: (options: { title: string }) => ask(options.title),
   showQuickPick: (_items: unknown, options: { title: string }) => ask(options.title),
   showSaveDialog: (options: { title: string }) => ask(options.title),
-  registerTreeDataProvider: (id: string, provider: TreeProvider): Disposable => {
-    trees.set(id, provider);
+  registerWebviewViewProvider: (id: string, provider: ViewProvider): Disposable => {
+    views.set(id, provider);
     return new Disposable(() => undefined);
   },
   createWebviewPanel: (_type: string, title: string): WebviewTab => {
@@ -152,7 +173,14 @@ export const window = {
   },
 };
 
-export const env = { clipboard: { writeText: () => Promise.resolve() } };
+/** What was copied last. */
+export const clipboard = { text: "" };
+
+export const env = {
+  clipboard: {
+    writeText: (text: string) => Promise.resolve(void (clipboard.text = text)),
+  },
+};
 
 type Command = (...args: unknown[]) => unknown;
 

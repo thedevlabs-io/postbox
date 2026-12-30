@@ -5,6 +5,7 @@ import {
   emptyAuth,
   emptyBody,
   METHODS,
+  type CallSettings,
   type KeyValue,
   type Method,
   type RequestDef,
@@ -100,7 +101,24 @@ function asMethod(value: unknown): Method {
   return METHODS.includes(value as Method) ? (value as Method) : "GET";
 }
 
-function asKeyValues(value: unknown): { key: string; value: string; enabled: boolean }[] {
+const isCount = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 1;
+
+function asSettings(value: unknown): { settings?: CallSettings } {
+  const raw = (value ?? {}) as Record<string, unknown>;
+  const settings: CallSettings = {};
+  if (isCount(raw.timeoutMs)) {
+    settings.timeoutMs = raw.timeoutMs;
+  }
+  if (raw.followRedirects === false) {
+    settings.followRedirects = false;
+  }
+  if (isCount(raw.maxRedirects)) {
+    settings.maxRedirects = raw.maxRedirects;
+  }
+  return Object.keys(settings).length > 0 ? { settings } : {};
+}
+
+function asKeyValues(value: unknown): KeyValue[] {
   if (!Array.isArray(value)) {
     return [];
   }
@@ -110,6 +128,7 @@ function asKeyValues(value: unknown): { key: string; value: string; enabled: boo
       key: asString(r?.key),
       value: asString(r?.value),
       enabled: r?.enabled !== false,
+      ...(asString(r?.description) ? { description: asString(r.description) } : {}),
     };
   });
 }
@@ -180,6 +199,7 @@ export function parseImport(raw: unknown): ParsedImport | undefined {
             password: asString(auth.password),
             headerName: asString(auth.headerName, "X-API-Key"),
           },
+          ...asSettings(r.settings),
         };
       }),
     };

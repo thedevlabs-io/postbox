@@ -6,7 +6,7 @@ import type { Store } from "../storage/store";
 import { createRequest, createSpace } from "./spaces";
 
 const WELCOMED = "postbox.welcomed";
-const CREATE_SPACE = "Create a space";
+const CREATE_SPACE = "Create a collection";
 
 export async function welcomeOnce(
   context: vscode.ExtensionContext,
@@ -27,11 +27,11 @@ export async function welcomeOnce(
       detail: [
         "Two things to set up:",
         "",
-        "1. A space. One per project, like a folder: it groups requests and holds their variables.",
+        "1. A collection. One per project, like a folder: it groups requests and holds their variables.",
         "",
         "2. A request inside it. It opens straight away as Untitled and names itself from the URL path once you type one. Rename it any time from the sidebar.",
         "",
-        "Secret variables stay in the OS keychain and never land in exports or history.",
+        "Secret variables stay in VS Code's secret storage, which is your OS keychain on a desktop. They never land in exports or history.",
       ].join("\n"),
     },
     CREATE_SPACE

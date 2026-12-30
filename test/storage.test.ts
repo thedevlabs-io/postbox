@@ -329,3 +329,39 @@ test("an import adds globals, and keeps the value of a secret that is already th
   await first.importSpaces([], [{ ...token, value: "" }, plain("page", "1")]);
   assert.deepEqual(await first.withSecrets(GLOBAL_SCOPE), [token, plain("page", "1")]);
 });
+
+/** The two files as the released version 0.3.0 wrote them. */
+async function filesOf030(): Promise<string[]> {
+  const files = await Promise.all(
+    ["workspace", "history"].map((name) => readFile(`test/data/${name}-0.3.0.json`, "utf8"))
+  );
+  await writeFile(file("workspace.json"), files[0]);
+  await writeFile(file("history.json"), files[1]);
+  return files;
+}
+
+test("what version 0.3.0 saved opens as it is, and a look at it changes no file", async () => {
+  const [workspace, history] = await filesOf030();
+  await first.load();
+  assert.deepEqual(first.snapshot.requests, (JSON.parse(workspace) as Workspace).requests);
+  assert.deepEqual(first.historyEntries, JSON.parse(history));
+  assert.equal(await readFile(file("workspace.json"), "utf8"), workspace);
+  assert.equal(await readFile(file("history.json"), "utf8"), history);
+});
+
+test("a change to one request of version 0.3.0 leaves the other one as it was", async () => {
+  const before = JSON.parse((await filesOf030())[0]) as Workspace;
+  await first.load();
+  const [invoices, other] = before.requests;
+  const params = [{ ...invoices.params[0], description: "Starts with 1" }];
+  await first.updateRequest(invoices.id, (now) => ({ ...now, params }));
+  const { requests, spaces } = await saved();
+  assert.deepEqual(requests, [{ ...invoices, params }, other]);
+  assert.deepEqual(spaces, before.spaces);
+});
+
+test("a second variable with the name of a secret does not take its value away", async () => {
+  const token = { key: "token", value: "invented", secret: true };
+  await first.setVariables(GLOBAL_SCOPE, () => [token, plain("token", "other")]);
+  assert.deepEqual(await first.withSecrets(GLOBAL_SCOPE), [token, plain("token", "other")]);
+});

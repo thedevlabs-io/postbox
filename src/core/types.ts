@@ -18,6 +18,8 @@ export interface KeyValue {
   key: string;
   value: string;
   enabled: boolean;
+  /** A note for people. It is never sent, and missing instead of empty. Since version 0.4.0. */
+  description?: string;
 }
 
 export type BodyMode = "none" | "json" | "text" | "form";
@@ -40,6 +42,17 @@ export interface Auth {
   headerName: string;
 }
 
+/** How often a call follows a redirect when its settings don't say it: as many as `fetch` does. */
+export const MAX_REDIRECTS = 20;
+
+/** What a call does differently. A missing field stands for the default. Since version 0.4.0. */
+export interface CallSettings {
+  /** Without it, the setting `postbox.request.timeoutMs` counts. */
+  timeoutMs?: number;
+  followRedirects?: boolean;
+  maxRedirects?: number;
+}
+
 export interface RequestDef {
   id: string;
   spaceId: string;
@@ -50,6 +63,8 @@ export interface RequestDef {
   headers: KeyValue[];
   body: Body;
   auth: Auth;
+  /** Missing while everything has its default, so that older versions see the same file. */
+  settings?: CallSettings;
 }
 
 /**
@@ -109,6 +124,13 @@ export interface HistoryEntry {
   response?: ResponseSummary;
   /** Set instead of `response` when the call never completed. */
   error?: string;
+}
+
+/** How somebody likes to see answers. It counts for every request tab. */
+export interface View {
+  /** The answer is beside the request, and not under it. */
+  beside: boolean;
+  wrap: boolean;
 }
 
 export function emptyAuth(): Auth {

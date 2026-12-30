@@ -9,7 +9,8 @@ export interface Scope {
   space: Variable[];
 }
 
-const TOKEN = /\{\{\s*([\w.-]+)\s*\}\}/g;
+/** With one group: the name. */
+export const TOKEN = /\{\{\s*([\w.-]+)\s*\}\}/g;
 
 /** Space beats global, so a space can override a shared default. */
 export function lookup(scope: Scope, key: string): string | undefined {
@@ -62,6 +63,45 @@ export function maskSecrets(scope: Scope): Scope {
   const mask = (variables: Variable[]): Variable[] =>
     variables.map((v) => (v.secret ? { ...v, value: `{{${v.key}}}` } : v));
   return { globals: mask(scope.globals), space: mask(scope.space) };
+}
+
+/** A variable as a request tab may know it. */
+export interface KnownVariable {
+  name: string;
+  isGlobal: boolean;
+  isSecret: boolean;
+  /** Missing for a secret: a request tab never gets the value of one. */
+  value?: string;
+  /** The variable is saved, but the secret storage of this computer or browser has no value for it. */
+  isBlank?: true;
+}
+
+/** What each name resolves to in this scope. `isBlank` is asked about secrets. */
+export function knownVariables(
+  { space, globals }: Scope,
+  isBlank: (key: string, isGlobal: boolean) => boolean = () => false
+): KnownVariable[] {
+  const all = [
+    ...space.map((variable) => ({ variable, isGlobal: false })),
+    ...globals.map((variable) => ({ variable, isGlobal: true })),
+  ];
+  return all
+    .filter(({ variable }, i) => all.findIndex((one) => one.variable.key === variable.key) === i)
+    .map(({ variable: { key, value, secret }, isGlobal }) => ({
+      name: key,
+      isGlobal,
+      isSecret: secret,
+      ...(secret ? {} : { value }),
+      ...(secret && isBlank(key, isGlobal) ? { isBlank: true as const } : {}),
+    }));
+}
+
+/** Of these names, the secrets that have no value. A call would go out with an empty credential. */
+export function blankSecrets(names: string[], { space, globals }: Scope): string[] {
+  return names.filter((name) => {
+    const variable = [...space, ...globals].find(({ key }) => key === name);
+    return variable?.secret && variable.value === "";
+  });
 }
 
 export function withoutVariables(text: string): string {

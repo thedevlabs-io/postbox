@@ -5,6 +5,95 @@ All notable changes to Postbox are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-30
+
+### Added
+
+- **The request tab has the layout of the API clients you know.** One bar with the method,
+  the address and Send. Under it the tabs Params, Authorization, Headers, Body and
+  Settings, and the response below the request.
+  - **Why:** people had to learn where things are. Now they are where you look first.
+  - **Impact:** nothing you could do before is gone. The response was beside the request;
+    a button puts it there again, and Postbox remembers that.
+- **Variables are coloured in the address and in the fields.** Point at one to see its scope
+  and value. This replaces the row of chips. The value of a secret is never shown.
+- **Descriptions** for params, headers and form fields. They are for people, and are never
+  sent.
+- **Bulk Edit** for the same tables, as lines of `key:value`.
+- **Settings per request:** timeout, follow redirects, and how many of them. Without a
+  change, a request behaves as before.
+- **Cancel** a call that is on its way. The history records it as cancelled.
+- **The response** has line numbers, folding, a search, a choice of the type, a tab with
+  the cookies that it sets, and a button that saves the whole body to a file. The value of a
+  secret variable is written as its `{{name}}` in that file.
+  - The buttons that copy the body or the headers do the same now.
+- **The headers that are added by themselves** can be shown.
+- **In the sidebar:** a filter, copies of requests and collections, calls grouped by day,
+  and a way to delete one call from the history.
+
+### Changed
+
+- **Spaces are called collections now**, because that is the word most people know. Only
+  the word changed: your data, your export files and the ids of the commands are as before.
+- **One view in the sidebar** has the collections and the history, in place of two trees.
+- **An HTML response shows its source first.** The preview is one click away.
+- **Text is lighter**, as on our sites. Only the titles of pages are bold.
+- **The panels have The Dev Labs look.** The request tab, the Variables tab and the
+  view of a recorded call now have the colours, buttons and fonts of our logo and of
+  [thedevlabs.io](https://www.thedevlabs.io), in place of those of your editor theme.
+  - **Why:** the panels looked different in every theme, and in some of them a status or
+    a hint was hard to read. Now each colour is checked for contrast, in light and dark.
+  - **Impact:** light or dark still follows your VS Code theme, at once when you change
+    it. A high-contrast theme keeps VS Code's own colours. Your requests, variables and
+    history stay as they are, and nothing about how secrets are kept has changed.
+- **One orange button per page**: Send, Save or Run again.
+- **The methods are easier to tell apart.** PUT and PATCH had the same colour.
+- **"Run again" stays in sight** while you scroll through a recorded call.
+- **The panels reduce motion** when VS Code's own setting asks for it, not only when the
+  system does.
+- **New icon**, flat and sharper: 256 pixels instead of 128.
+
+### Fixed
+
+- **A secret without a value is no longer sent as an empty text.** In VS Code in a browser,
+  the values of secrets can belong to that one browser. The call is not sent now, and
+  Postbox says which secret to enter again.
+  - **Impact:** saving other variables no longer touches what is left of such a secret.
+- **The pages fit into narrow and low windows.** Nothing is cut off from 280 pixels on, or
+  170 in the sidebar.
+- **Nothing gets lost in some rare cases.** A second variable with the name of a
+  secret no longer deletes its value, Beautify keeps all digits of a long number, and
+  Postbox starts at once also when the secret storage first asks for a password.
+- **The dialogs for a new file start in your folder**, and not at the root of the disk.
+
+### Security
+
+- **More forms of a secret are found in what a server sends back**, before it is stored: the
+  path of an address that is a secret, such as a webhook, HTML and UTF-16 text, and a
+  secret on the border where a long response is cut.
+- **The tools that build Postbox no longer have known vulnerabilities.**
+  `npm audit` reported 29 packages (1 critical, 15 high, 13 moderate) and now
+  reports none.
+  - **Why:** all of them were development tools: the packager, the bundler and
+    the linter. Postbox has no runtime dependencies, so none of that code was ever
+    in the extension. **Earlier versions did not expose you to them.**
+  - **Impact:** Postbox works as before. The new bundler writes the same code in a
+    slightly different form.
+
+### Internal
+
+- The scripts of the pages are TypeScript modules in `src/page` now, bundled into
+  `dist/page`. That folder also has the fonts Geist and Geist Mono, so nothing is
+  downloaded. The pages may read only that folder. The preview of a response can't use it.
+- New tests open the pages in an installed Chrome, in many sizes.
+- `package.json` names the repo, which is public now.
+- `@vscode/vsce` 3 to 4, which asks for Node 22 or later, `esbuild` 0.20 to 0.28,
+  `typescript-eslint` 8.66 to 8.79, and the affected indirect packages to their
+  fixed versions. The development install went from 416 to 275 locked packages.
+- An `overrides` entry gives `@vscode/vsce` minimatch 11, because its newest
+  release still asks for version 10, which has no fix. It selects the same files
+  for the package.
+
 ## [0.3.0] - 2026-12-28
 
 Reload every VS Code window that is still open after the update. Until then it

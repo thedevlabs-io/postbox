@@ -1,4 +1,4 @@
-// ABOUTME: Space and request commands: create, save, rename and delete.
+// ABOUTME: Commands for spaces, which people see as collections, and for requests: create, save, rename and delete.
 // ABOUTME: Each takes the store and returns what the caller needs to open next.
 
 import * as vscode from "vscode";
@@ -16,15 +16,15 @@ export async function pickSpace(store: Store): Promise<string | undefined> {
   }
   const picked = await vscode.window.showQuickPick(
     store.spaces.map((s) => ({ label: s.name, id: s.id })),
-    { title: "Which space?" }
+    { title: "Which collection?" }
   );
   return picked?.id;
 }
 
 export async function createSpace(store: Store): Promise<string | undefined> {
   const name = await vscode.window.showInputBox({
-    title: "New space",
-    prompt: "One per project. Requests in a space share its variables.",
+    title: "New collection",
+    prompt: "One per project. Requests in a collection share its variables.",
     placeHolder: "e.g. thedevlabs API",
   });
   if (!name?.trim()) {
@@ -71,17 +71,17 @@ export async function renameNode(store: Store, id: string): Promise<void> {
 export async function deleteSpace(store: Store, spaceId: string): Promise<boolean> {
   const count = store.requestsIn(spaceId).length;
   const confirm = await vscode.window.showWarningMessage(
-    `Delete the space "${store.space(spaceId)?.name ?? ""}"?`,
+    `Delete the collection "${store.space(spaceId)?.name ?? ""}"?`,
     {
       modal: true,
-      detail: `${count} request${count === 1 ? "" : "s"} will be deleted too. Secret values for this space are removed from the keychain.`,
+      detail: `${count} request${count === 1 ? "" : "s"} will be deleted too. The values of its secret variables are removed too.`,
     },
     "Delete"
   );
   if (confirm !== "Delete") {
     return false;
   }
-  // Clearing the variables first is what removes the keychain entries.
+  // Clearing the variables first is what removes the values of the secrets.
   await store.setVariables(spaceId, () => []);
   await store.deleteSpace(spaceId);
   return true;

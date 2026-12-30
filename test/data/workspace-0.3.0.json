@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "spaces": [
+    {
+      "id": "space-mya0iy0g-1",
+      "name": "Billing",
+      "variables": [
+        {
+          "key": "token",
+          "value": "",
+          "secret": true
+        },
+        {
+          "key": "base",
+          "value": "https://api.example",
+          "secret": false
+        }
+      ]
+    }
+  ],
+  "requests": [
+    {
+      "name": "List invoices",
+      "method": "GET",
+      "url": "{{base}}/invoices",
+      "params": [
+        {
+          "key": "page",
+          "value": "1",
+          "enabled": true
+        }
+      ],
+      "headers": [
+        {
+          "key": "X-A:b",
+          "value": "",
+          "enabled": false
+        }
+      ],
+      "body": {
+        "mode": "none",
+        "text": "",
+        "form": []
+      },
+      "auth": {
+        "kind": "none",
+        "token": "",
+        "username": "",
+        "password": "",
+        "headerName": "X-API-Key"
+      },
+      "id": "req-mya0iy0h-2",
+      "spaceId": "space-mya0iy0g-1"
+    },
+    {
+      "name": "Other",
+      "method": "GET",
+      "url": "",
+      "params": [],
+      "headers": [],
+      "body": {
+        "mode": "none",
+        "text": "",
+        "form": []
+      },
+      "auth": {
+        "kind": "none",
+        "token": "",
+        "username": "",
+        "password": "",
+        "headerName": "X-API-Key"
+      },
+      "id": "req-mya0iy0h-3",
+      "spaceId": "space-mya0iy0g-1"
+    }
+  ],
+  "globals": [
+    {
+      "key": "token",
+      "value": "",
+      "secret": true
+    }
+  ],
+  "marks": {
+    "req-mya0iy0h-2": "DzGIcec810et",
+    "req-mya0iy0h-3": "QPgnUalSTLEx",
+    "space-mya0iy0g-1": "ggmcqxY1twob",
+    "global.token": "J09HMjHhXUSn",
+    "space-mya0iy0g-1.token": "J09HMjHhXUSn",
+    "space-mya0iy0g-1.base": "vibDLYLM2TW5"
+  },
+  "held": {}
+}

@@ -1,8 +1,8 @@
 {
   "name": "postbox",
   "displayName": "Postbox",
-  "description": "A fast API client inside VS Code: spaces, variables, history, and exports that never carry your secrets.",
-  "version": "0.3.0",
+  "description": "A fast API client inside VS Code: collections, variables, history, and exports that never carry your secrets.",
+  "version": "0.4.0",
   "publisher": "thedevlabs-io",
   "author": {
     "name": "thedevlabs-io"
@@ -14,6 +14,10 @@
     "theme": "dark"
   },
   "homepage": "https://www.thedevlabs.io",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thedevlabs-io/postbox.git"
+  },
   "bugs": {
     "url": "https://www.thedevlabs.io/contact/"
   },
@@ -54,35 +58,31 @@
     "views": {
       "postbox": [
         {
+          "type": "webview",
           "id": "postbox.spaces",
-          "name": "Spaces"
-        },
-        {
-          "id": "postbox.history",
-          "name": "History"
+          "name": "Postbox",
+          "icon": "media/activity.svg"
         }
       ]
     },
-    "viewsWelcome": [
-      {
-        "view": "postbox.spaces",
-        "contents": "No spaces yet.\n[Create a space](command:postbox.newSpace)\n[Import from a file](command:postbox.import)"
-      }
-    ],
     "commands": [
       {
         "command": "postbox.newSpace",
-        "title": "Postbox: New space",
-        "icon": "$(new-folder)"
+        "title": "New collection",
+        "category": "Postbox"
       },
       {
         "command": "postbox.newRequest",
-        "title": "Postbox: New request",
-        "icon": "$(add)"
+        "title": "New request",
+        "category": "Postbox"
       },
       {
         "command": "postbox.rename",
-        "title": "Rename"
+        "title": "Rename…"
+      },
+      {
+        "command": "postbox.duplicate",
+        "title": "Duplicate"
       },
       {
         "command": "postbox.delete",
@@ -90,56 +90,63 @@
       },
       {
         "command": "postbox.openRequest",
-        "title": "Open request"
+        "title": "Open"
       },
       {
         "command": "postbox.openHistory",
-        "title": "Open history entry"
+        "title": "Open"
       },
       {
         "command": "postbox.editVariables",
-        "title": "Postbox: Edit variables",
-        "icon": "$(symbol-variable)"
+        "title": "Edit variables",
+        "category": "Postbox"
       },
       {
         "command": "postbox.editGlobals",
-        "title": "Postbox: Edit global variables"
+        "title": "Edit global variables",
+        "category": "Postbox"
       },
       {
         "command": "postbox.export",
-        "title": "Postbox: Export spaces to JSON",
-        "icon": "$(export)"
+        "title": "Export all collections to JSON",
+        "category": "Postbox"
       },
       {
         "command": "postbox.import",
-        "title": "Postbox: Import spaces from JSON",
-        "icon": "$(folder-opened)"
+        "title": "Import collections from JSON",
+        "category": "Postbox"
       },
       {
         "command": "postbox.clearHistory",
-        "title": "Postbox: Clear history",
-        "icon": "$(clear-all)"
+        "title": "Clear history",
+        "category": "Postbox"
       },
       {
         "command": "postbox.refresh",
-        "title": "Refresh",
-        "icon": "$(refresh)"
+        "title": "Refresh"
       },
       {
         "command": "postbox.runAgain",
-        "title": "Postbox: Run this call again",
-        "icon": "$(debug-restart)"
+        "title": "Run this call again",
+        "category": "Postbox"
       },
       {
         "command": "postbox.exportSpace",
-        "title": "Export this space…",
-        "icon": "$(export)"
+        "title": "Export…"
+      },
+      {
+        "command": "postbox.deleteCall",
+        "title": "Delete"
       }
     ],
     "menus": {
       "commandPalette": [
         {
           "command": "postbox.rename",
+          "when": "false"
+        },
+        {
+          "command": "postbox.duplicate",
           "when": "false"
         },
         {
@@ -155,6 +162,10 @@
           "when": "false"
         },
         {
+          "command": "postbox.deleteCall",
+          "when": "false"
+        },
+        {
           "command": "postbox.refresh",
           "when": "false"
         },
@@ -165,66 +176,96 @@
       ],
       "view/title": [
         {
-          "command": "postbox.newSpace",
-          "when": "view == postbox.spaces",
-          "group": "navigation@1"
-        },
-        {
-          "command": "postbox.export",
-          "when": "view == postbox.spaces",
-          "group": "navigation@2"
-        },
-        {
-          "command": "postbox.import",
-          "when": "view == postbox.spaces",
-          "group": "navigation@3"
-        },
-        {
-          "command": "postbox.refresh",
-          "when": "view == postbox.spaces",
-          "group": "navigation@4"
-        },
-        {
           "command": "postbox.editGlobals",
           "when": "view == postbox.spaces",
           "group": "1_config"
         },
         {
-          "command": "postbox.clearHistory",
-          "when": "view == postbox.history",
-          "group": "navigation@1"
+          "command": "postbox.export",
+          "when": "view == postbox.spaces",
+          "group": "2_file@1"
+        },
+        {
+          "command": "postbox.refresh",
+          "when": "view == postbox.spaces",
+          "group": "3_view"
         }
       ],
-      "view/item/context": [
+      "webview/context": [
         {
           "command": "postbox.newRequest",
-          "when": "view == postbox.spaces && viewItem == space",
-          "group": "inline"
+          "when": "webviewId == 'postbox.spaces' && webviewSection == 'new'",
+          "group": "1_new@1"
+        },
+        {
+          "command": "postbox.newSpace",
+          "when": "webviewId == 'postbox.spaces' && webviewSection == 'new'",
+          "group": "1_new@2"
+        },
+        {
+          "command": "postbox.newRequest",
+          "when": "webviewId == 'postbox.spaces' && webviewSection == 'collection'",
+          "group": "1_new"
         },
         {
           "command": "postbox.editVariables",
-          "when": "view == postbox.spaces && viewItem == space",
-          "group": "inline"
-        },
-        {
-          "command": "postbox.runAgain",
-          "when": "view == postbox.history && viewItem == historyEntry",
-          "group": "inline"
-        },
-        {
-          "command": "postbox.exportSpace",
-          "when": "view == postbox.spaces && viewItem == space",
-          "group": "1_modify"
+          "when": "webviewId == 'postbox.spaces' && webviewSection == 'collection'",
+          "group": "2_edit@1"
         },
         {
           "command": "postbox.rename",
-          "when": "view == postbox.spaces",
-          "group": "1_modify"
+          "when": "webviewId == 'postbox.spaces' && webviewSection == 'collection'",
+          "group": "2_edit@2"
+        },
+        {
+          "command": "postbox.duplicate",
+          "when": "webviewId == 'postbox.spaces' && webviewSection == 'collection'",
+          "group": "2_edit@3"
+        },
+        {
+          "command": "postbox.exportSpace",
+          "when": "webviewId == 'postbox.spaces' && webviewSection == 'collection'",
+          "group": "3_file"
         },
         {
           "command": "postbox.delete",
-          "when": "view == postbox.spaces",
-          "group": "1_modify"
+          "when": "webviewId == 'postbox.spaces' && webviewSection == 'collection'",
+          "group": "4_delete"
+        },
+        {
+          "command": "postbox.openRequest",
+          "when": "webviewId == 'postbox.spaces' && webviewSection == 'request'",
+          "group": "1_open"
+        },
+        {
+          "command": "postbox.rename",
+          "when": "webviewId == 'postbox.spaces' && webviewSection == 'request'",
+          "group": "2_edit@1"
+        },
+        {
+          "command": "postbox.duplicate",
+          "when": "webviewId == 'postbox.spaces' && webviewSection == 'request'",
+          "group": "2_edit@2"
+        },
+        {
+          "command": "postbox.delete",
+          "when": "webviewId == 'postbox.spaces' && webviewSection == 'request'",
+          "group": "4_delete"
+        },
+        {
+          "command": "postbox.openHistory",
+          "when": "webviewId == 'postbox.spaces' && webviewSection == 'call'",
+          "group": "1_open@1"
+        },
+        {
+          "command": "postbox.runAgain",
+          "when": "webviewId == 'postbox.spaces' && webviewSection == 'call'",
+          "group": "1_open@2"
+        },
+        {
+          "command": "postbox.deleteCall",
+          "when": "webviewId == 'postbox.spaces' && webviewSection == 'call'",
+          "group": "4_delete"
         }
       ]
     },
@@ -254,21 +295,31 @@
   },
   "scripts": {
     "vscode:prepublish": "npm run lint && npm test && npm run build",
-    "build": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --minify",
-    "watch": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --sourcemap --watch",
+    "build": "npm run pages -- --minify && esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --minify && npm run fonts",
+    "watch": "npm run pages && npm run fonts && esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --sourcemap --watch",
+    "pages": "esbuild src/page/request.ts src/page/sidebar.ts src/page/variables.ts src/page/history.ts --bundle --outdir=dist/page --format=iife --target=chrome114",
+    "fonts": "node scripts/copy-fonts.mjs",
+    "icon": "sips -s format png media/logo.svg --out media/icon.png",
     "compile": "tsc -p ./ --noEmit",
     "lint": "eslint .",
-    "test": "npm run compile && esbuild test/*.test.ts --bundle --alias:vscode=./test/support/vscode.ts --outdir=dist/test --out-extension:.js=.cjs --platform=node --format=cjs && node --test dist/test/*.test.cjs",
-    "package": "vsce package --allow-missing-repository"
+    "test": "npm run compile && npm run pages && npm run fonts && esbuild test/*.test.ts --bundle --alias:vscode=./test/support/vscode.ts --outdir=dist/test --out-extension:.js=.cjs --platform=node --format=cjs && node --test dist/test/*.test.cjs",
+    "package": "vsce package"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@fontsource-variable/geist": "^6.0.1",
+    "@fontsource-variable/geist-mono": "^6.0.1",
     "@types/node": "^20.11.0",
     "@types/vscode": "^1.85.0",
-    "@vscode/vsce": "^3.9.2",
-    "esbuild": "^0.20.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "typescript": "^5.4.0",
-    "typescript-eslint": "^8.66.0"
+    "typescript-eslint": "^8.79.0"
+  },
+  "overrides": {
+    "@vscode/vsce": {
+      "minimatch": "^11.0.25"
+    }
   }
 }
