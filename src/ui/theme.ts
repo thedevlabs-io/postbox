@@ -7,6 +7,8 @@ export interface PageAssets {
   /** Webview addresses of Geist and Geist Mono. */
   sans: string;
   mono: string;
+  /** Webview address of the script of the page. */
+  script: string;
 }
 
 export function fontFaces({ sans, mono }: PageAssets): string {
@@ -43,6 +45,8 @@ export const theme = /* css */ `
     --on-accent: #0e0e10;
     --ring: #f47c20;
     --shadow: 0 1px 2px #00000066;
+    /* Under what lies over the page: a menu, a card. */
+    --shadow-over: 0 6px 20px #00000040;
 
     /* Only where a colour carries meaning: an outcome, a method, a kind of JSON value. */
     --green: #5cc98b;
@@ -81,14 +85,19 @@ export const theme = /* css */ `
     --field-line-hover: color-mix(in srgb, var(--foreground) 40%, transparent);
     --card-line: color-mix(in srgb, var(--border) 60%, transparent);
     --hover: color-mix(in srgb, var(--foreground) 7%, transparent);
+    /* Where VS Code's own text is larger, code is larger too. */
+    --code: max(13px, var(--vscode-editor-font-size, 13px));
     /* How much of a colour is in the fill and in the border of a pill or a notice. */
     --tint: 12%;
     --tone-line: 45%;
     --selection: var(--accent);
     --on-selection: var(--on-accent);
-    /* A border that only high contrast shows, around what is filled or selected. */
+    --mark: color-mix(in srgb, var(--yellow) 35%, transparent);
+    --check: var(--accent);
+    /* Borders that only high contrast shows, around what is filled, selected or under the pointer. */
     --fill-line: transparent;
     --on-line: transparent;
+    --hover-line: transparent;
   }
 
   body.vscode-high-contrast, body.vscode-high-contrast-light {
@@ -108,6 +117,7 @@ export const theme = /* css */ `
     --on-accent: var(--vscode-button-foreground);
     --ring: var(--vscode-focusBorder);
     --shadow: none;
+    --shadow-over: none;
 
     --green: var(--vscode-charts-green);
     --red: var(--vscode-charts-red);
@@ -125,6 +135,9 @@ export const theme = /* css */ `
     --on-selection: var(--vscode-editor-selectionForeground);
     --fill-line: var(--vscode-contrastBorder);
     --on-line: var(--vscode-contrastActiveBorder);
+    --hover-line: var(--vscode-contrastActiveBorder);
+    --mark: transparent;
+    --check: auto;
   }
   body.vscode-high-contrast { color-scheme: dark; }
   body.vscode-high-contrast-light { color-scheme: light; }

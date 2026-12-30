@@ -5,7 +5,6 @@ import type { Variable } from "./types";
 
 /**
  * Only what changed between `loaded` and `edited` replaces what is in `saved`.
- * The page of the tab runs this function too, so it must not use anything outside of it.
  */
 export function applyEdits(loaded: Variable[], edited: Variable[], saved: Variable[]): Variable[] {
   // In the tab, a name can have spaces around it.

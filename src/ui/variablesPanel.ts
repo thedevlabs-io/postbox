@@ -75,7 +75,7 @@ export class VariablesPanel {
     const active = scopes.some((s) => s.id === scopeId) ? scopeId : scopes[0].id;
     VariablesPanel.scopeId = active;
     panel.title = `Variables — ${scopes.find((s) => s.id === active)?.name ?? ""}`;
-    panel.webview.html = variablesPanelHtml(pageAssets(panel.webview), {
+    panel.webview.html = variablesPanelHtml(pageAssets(panel.webview, "variables"), {
       scopeId: active,
       scopes,
       variables: await host.load(active),

@@ -1,78 +1,31 @@
 // ABOUTME: Tests that run the whole extension against a stand-in for VS Code.
 // ABOUTME: They cover the first run, and open tabs while something else changes what is saved.
 
-import { afterEach, beforeEach, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import fs from "node:fs";
-import { createServer, type ServerResponse } from "node:http";
+import type { ServerResponse } from "node:http";
 import { createServer as createRawServer, type AddressInfo } from "node:net";
-import { mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setImmediate as allPromises } from "node:timers/promises";
-import type { ExtensionContext } from "vscode";
 import { activate } from "../src/extension";
-import type {
-  HistoryEntry,
-  RequestDef,
-  ResponseSummary,
-  Variable,
-  Workspace,
-} from "../src/core/types";
+import type { RequestDef, ResponseSummary, Variable } from "../src/core/types";
 import { GLOBAL_SCOPE, Store } from "../src/storage/store";
+import { answerIn, context, firstRun, folder, historyFile, recorded, saved, serve, settled, workspaceFile } from "./support/session";
 import {
   answers,
   commands,
   fileChanged,
   install,
-  nextTab,
+  openView,
   settings,
   shown,
   tabs,
-  trees,
   Uri,
   type Message,
-  type WebviewTab,
 } from "./support/vscode";
-
-let folder: string;
-let context: ExtensionContext;
-
-beforeEach(async () => {
-  folder = await mkdtemp(join(tmpdir(), "postbox-test-"));
-  context = install(folder);
-  [...tabs].forEach((tab) => tab.dispose());
-  answers.length = shown.length = 0;
-  settings.clear();
-});
-/** What VS Code does when a window closes. A save that is still on its way must not end in the next test. */
-afterEach(async () => {
-  await settled();
-  context.subscriptions.forEach((subscription) => void subscription.dispose());
-  await rm(folder, { recursive: true });
-});
-
-const workspaceFile = (): string => join(folder, "workspace.json");
-const saved = async (): Promise<Workspace> =>
-  JSON.parse(await readFile(workspaceFile(), "utf8")) as Workspace;
-
-/** Nothing waits for what a tab saves, but a refresh reads only after it. */
-const settled = () => commands.executeCommand("postbox.refresh");
-
-/** Accept the welcome and name the space. */
-async function firstRun(): Promise<WebviewTab> {
-  answers.push("Create a space", "Billing");
-  const tab = nextTab();
-  await activate(context);
-  return tab;
-}
-
-/** The answer to the next call from this tab. */
-async function answerIn(tab: WebviewTab): Promise<Message> {
-  const message = await tab.next();
-  return message.type === "response" || message.type === "failed" ? message : answerIn(tab);
-}
 
 test("the first run creates a space and opens a request in it", async () => {
   const tab = await firstRun();
@@ -126,10 +79,8 @@ test("a name from the sidebar survives the next key typed in the open tab", asyn
   await settled();
   assert.equal(tab.title, "/v1/users");
 
-  const spaces = trees.get("postbox.spaces");
-  const [requestNode] = spaces?.getChildren(spaces.getChildren()[0]) ?? [];
   answers.push("List users");
-  await commands.executeCommand("postbox.rename", requestNode);
+  await commands.executeCommand("postbox.rename", { spaceId: request.spaceId, requestId: request.id });
   assert.equal(tab.title, "List users");
 
   type("https://api.example/v1/users/1");
@@ -161,7 +112,7 @@ test("an open tab follows what another window saves, and closes when it deletes 
 
   const url = "https://api.example/invoices";
   await otherWindow.updateRequest(request.id, (now) => ({ ...now, url, name: "/invoices" }));
-  const message = tab.next();
+  const message = tab.next("load");
   fileChanged(workspaceFile());
   assert.equal(((await message).request as RequestDef).url, url);
   assert.equal(tab.title, "/invoices");
@@ -181,7 +132,7 @@ test("a tab that starts again gets what was typed, not what it was opened with",
   const url = "https://api.example/typed";
   tab.send({ type: "change", request: { ...request, url } });
   // VS Code starts the page again when the tab moves to a window of its own.
-  const message = tab.next();
+  const message = tab.next("load");
   tab.send({ type: "ready" });
   assert.equal(((await message).request as RequestDef).url, url);
 });
@@ -346,28 +297,25 @@ test("a failed call says why, and leaves nothing of a secret in the history", as
   assert.match(String(await failureOfCall({ url: address, auth })), /"Bearer {{token}}\s+x" is an invalid header/);
 
   await settled();
-  const history = await readFile(join(folder, "history.json"), "utf8");
-  const [, viaSecretAddress] = JSON.parse(history) as HistoryEntry[];
+  const [, viaSecretAddress] = await recorded();
   assert.equal(viaSecretAddress.name, "/users");
   assert.equal(viaSecretAddress.url, "{{base}}/users");
   assert.equal(viaSecretAddress.error, "ECONNREFUSED");
-  assert.ok(!history.includes("s3cret"));
+  assert.ok(!(await readFile(historyFile(), "utf8")).includes("s3cret"));
 });
 
 test("a call is in the history when its tab was closed before the answer", async (t) => {
   await firstRun();
   const [request] = (await saved()).requests;
   let answer = (_response: ServerResponse): void => undefined;
-  const server = createServer((_request, response) => answer(response)).listen(0, "127.0.0.1");
-  await once(server, "listening");
-  t.after(() => server.close().closeAllConnections());
-  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const url = await serve(t, (_request, response) => answer(response));
 
+  const sidebar = openView("postbox.spaces");
   const callAndClose = (finish: (response: ServerResponse) => void): Promise<void> =>
     new Promise((resolve) => {
       answer = (response) => {
         tabs[0].dispose();
-        trees.get("postbox.history")?.onDidChangeTreeData(resolve);
+        void sidebar.next().then(() => resolve());
         finish(response);
       };
       tabs[0].send({ type: "send", request: { ...request, url } });
@@ -376,8 +324,7 @@ test("a call is in the history when its tab was closed before the answer", async
   await commands.executeCommand("postbox.openRequest", request.id);
   await callAndClose((response) => response.destroy());
 
-  const history = await readFile(join(folder, "history.json"), "utf8");
-  const [failed, answered] = JSON.parse(history) as HistoryEntry[];
+  const [failed, answered] = await recorded();
   assert.equal(answered.response?.body, "done");
   assert.equal(shown.at(-1), `Postbox: ${failed.error}`);
 });
@@ -385,25 +332,15 @@ test("a call is in the history when its tab was closed before the answer", async
 test("the tab and the history say what a redirect left out", async (t) => {
   const tab = await firstRun();
   const [request] = (await saved()).requests;
-  const other = createServer((_request, response) => response.end("done")).listen(0, "127.0.0.1");
-  await once(other, "listening");
-  const location = `http://127.0.0.1:${(other.address() as AddressInfo).port}`;
-  const first = createServer((_request, response) =>
-    response.writeHead(307, { location }).end()
-  ).listen(0, "127.0.0.1");
-  await once(first, "listening");
-  t.after(() => [first, other].forEach((server) => server.close().closeAllConnections()));
-
-  const url = `http://127.0.0.1:${(first.address() as AddressInfo).port}`;
+  const location = await serve(t, (_request, response) => response.end("done"));
+  const url = await serve(t, (_request, response) => response.writeHead(307, { location }).end());
   const auth = { ...request.auth, kind: "bearer", token: "typed" };
   const answer = answerIn(tab);
   tab.send({ type: "send", request: { ...request, url, auth } });
   const notice = `The server redirected the call to ${location}. Not sent there: Authorization.`;
   assert.equal(((await answer).response as ResponseSummary).notice, notice);
   await settled();
-  const history = async () =>
-    JSON.parse(await readFile(join(folder, "history.json"), "utf8")) as HistoryEntry[];
-  assert.equal((await history())[0].response?.notice, notice);
+  assert.equal((await recorded())[0].response?.notice, notice);
 
   // With a secret address, the name of the new host can tell a part of it.
   const base = { key: "base", value: url, secret: true };
@@ -413,7 +350,7 @@ test("the tab and the history say what a redirect left out", async (t) => {
   tab.send({ type: "send", request: { ...request, url: "{{base}}", auth } });
   assert.equal(((await second).response as ResponseSummary).notice, notice);
   await settled();
-  const [{ url: stored, response }] = await history();
+  const [{ url: stored, response }] = await recorded();
   assert.deepEqual([stored, response?.body, response?.notice], ["{{base}}", "done", undefined]);
 
   settings.set("postbox.history.storeResponseBodies", false);
@@ -421,7 +358,7 @@ test("the tab and the history say what a redirect left out", async (t) => {
   tab.send({ type: "send", request: { ...request, url } });
   assert.equal(((await third).response as ResponseSummary).body, "done");
   await settled();
-  const [{ response: withoutBody }] = await history();
+  const [{ response: withoutBody }] = await recorded();
   assert.deepEqual([withoutBody?.body, withoutBody?.bodyTruncated], ["", true]);
 });
 
@@ -449,9 +386,7 @@ test("a secret stays out of the history wherever a server repeats it", async (t)
   tab.send({ type: "send", request: { ...request, url } });
   await told;
   await settled();
-  const [{ response }] = JSON.parse(
-    await readFile(join(folder, "history.json"), "utf8")
-  ) as HistoryEntry[];
+  const [{ response }] = await recorded();
   assert.equal(response?.statusText, "No {{token}}, no {{pw}}");
   assert.deepEqual(response?.headers[1], ["x-{{token}}", "{{pw}}"]);
   assert.equal(response?.body, "{{token}}");
@@ -484,7 +419,8 @@ test("an export names the requests whose typed credentials it leaves out", async
 
 test("the tabs of a space close once its delete is confirmed, not before", async () => {
   await firstRun();
-  const [space] = trees.get("postbox.spaces")?.getChildren() ?? [];
+  const [{ id }] = (await saved()).spaces;
+  const space = { spaceId: id };
   await commands.executeCommand("postbox.delete", space);
   assert.equal(tabs.length, 1);
 

@@ -1,13 +1,11 @@
 // ABOUTME: Performs a built request and summarises the response, or says why there is none.
 // ABOUTME: The only module in core/ that touches the network.
 
-import type { CallSettings, ResponseSummary } from "./types";
+import { MAX_REDIRECTS, type CallSettings, type ResponseSummary } from "./types";
 import { isRedirect, nextCall } from "./redirect";
 import type { BuiltRequest, Credentials } from "./request";
 
 export const MAX_STORED_BODY = 512 * 1024;
-/** As many as `fetch` follows. */
-export const MAX_REDIRECTS = 20;
 
 /** `Headers.entries()` isn't in the DOM lib TypeScript ships for this target. */
 function responseHeaders(headers: Headers): [string, string][] {

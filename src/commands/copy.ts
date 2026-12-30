@@ -1,20 +1,13 @@
-// ABOUTME: "Copy as…" — asks which form to copy, then puts the redacted request on the clipboard.
+// ABOUTME: Copies the request as curl, fetch or axios, and the response as it is shown.
 // ABOUTME: Always the safe twin, so a snippet pasted into a ticket carries {{placeholders}}.
 
 import * as vscode from "vscode";
 import { buildPair } from "../core/request";
-import { generate, TARGETS } from "../core/codegen";
+import { generate, type Target } from "../core/codegen";
 import type { RequestDef } from "../core/types";
 import type { Store } from "../storage/store";
 
-export async function copyAsCode(store: Store, request: RequestDef): Promise<void> {
-  const picked = await vscode.window.showQuickPick(
-    TARGETS.map((t) => ({ label: t.label, id: t.id })),
-    { title: "Copy this request as…" }
-  );
-  if (!picked) {
-    return;
-  }
+export async function copyAsCode(store: Store, request: RequestDef, target: Target): Promise<void> {
   const scope = await store.scopeFor(request.spaceId);
   let safe;
   try {
@@ -23,9 +16,9 @@ export async function copyAsCode(store: Store, request: RequestDef): Promise<voi
     void vscode.window.showErrorMessage("Postbox: that URL isn't valid yet.");
     return;
   }
-  await vscode.env.clipboard.writeText(generate(picked.id, safe));
+  await vscode.env.clipboard.writeText(generate(target, safe));
   void vscode.window.showInformationMessage(
-    `Postbox: copied as ${picked.label}. Secret values are left as {{placeholders}}.`
+    `Postbox: copied as ${target}. Secret values are left as {{placeholders}}.`
   );
 }
 

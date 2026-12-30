@@ -3,10 +3,12 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { HistoryEntry } from "../src/core/types";
 import { historyViewHtml } from "../src/ui/historyViewHtml";
 import { requestPanelHtml } from "../src/ui/requestPanelHtml";
+import { sidebarHtml } from "../src/ui/sidebarHtml";
 import { theme } from "../src/ui/theme";
 import { variablesPanelHtml } from "../src/ui/variablesPanelHtml";
 import { pageOptions } from "../src/ui/webview";
@@ -15,6 +17,7 @@ const assets = {
   cspSource: "https://webview.test",
   sans: "https://webview.test/geist.woff2",
   mono: "https://webview.test/geist-mono.woff2",
+  script: "https://webview.test/page.js",
 };
 const entry: HistoryEntry = {
   id: "h1",
@@ -27,6 +30,7 @@ const entry: HistoryEntry = {
   requestBody: "",
 };
 const pages = {
+  sidebar: sidebarHtml(assets),
   request: requestPanelHtml(assets),
   variables: variablesPanelHtml(assets, { scopeId: "g", scopes: [], variables: [] }),
   history: historyViewHtml(assets, entry),
@@ -43,7 +47,8 @@ test("a page asks for the colours of VS Code in high contrast only", () => {
   assert.ok(blocks.some(({ selector, body }) => isHighContrast(selector) && body.includes("--vscode-")));
   for (const { selector, body } of blocks) {
     if (!isHighContrast(selector)) {
-      assert.doesNotMatch(body, /--vscode-/, selector);
+      // The size of the text is no colour.
+      assert.doesNotMatch(body.replace("--vscode-editor-font-size", ""), /--vscode-/, selector);
     }
   }
   for (const [name, html] of Object.entries(pages)) {
@@ -129,6 +134,9 @@ for (const [mode, token] of Object.entries(modes)) {
     check("a count on a tab", rgb(token["accent-ink"]), soft);
     check("the primary button", rgb(token["on-accent"]), rgb(token.accent));
     check("the primary button, hovered", rgb(token["on-accent"]), rgb(token["accent-hover"]));
+    // The places that a search found, in the lines of a body.
+    const found = over(rgb(token.yellow), rgb(token.background), 0.35);
+    check("text that was found", rgb(token.foreground), found);
     check("a selected tab", rgb(token.background), rgb(token.foreground));
   });
 }
@@ -145,13 +153,33 @@ test("a page can load its fonts and nothing else", () => {
   }
   const roots = pageOptions().localResourceRoots?.map((root) => root.fsPath);
   assert.equal(roots?.length, 1);
-  assert.match(roots[0], /[\\/]fonts$/);
+  assert.match(roots[0], /[\\/]page$/);
 });
 
-test("the preview of an answer keeps its sandbox, and does not even get the fonts", () => {
-  assert.match(pages.request, /setAttribute\('sandbox', ''\)/);
-  assert.match(pages.request, /frame\.srcdoc = PREVIEW_POLICY \+ response\.body;/);
-  assert.ok(pages.request.includes("content=\"default-src \\'none\\'; style-src \\'unsafe-inline\\'\""));
+test("the preview of an answer keeps its sandbox, and does not even get the fonts", async () => {
+  const source = await readFile("src/page/answer/preview.ts", "utf8");
+  assert.match(source, /h\("iframe", \{[^}]*attributes: \{ sandbox: "" \} \}\)/);
+  assert.match(source, /frame\.srcdoc = PREVIEW_POLICY \+ body;/);
+  assert.ok(source.includes(`content="default-src 'none'; style-src 'unsafe-inline'"`));
+});
+
+test("the scripts of the pages set nothing but our own icons as markup", async () => {
+  const files = (await readdir("src/page", { recursive: true })).filter((file) => file.endsWith(".ts"));
+  assert.ok(files.length > 10);
+  const markup = /innerHTML|outerHTML|insertAdjacentHTML|document\.write|srcdoc|DOMParser|\beval\(/g;
+  const uses = await Promise.all(
+    files.map(async (file) => (await readFile(join("src/page", file), "utf8")).match(markup) ?? [])
+  );
+  assert.deepEqual(uses.flat().sort(), ["innerHTML", "srcdoc"]);
+});
+
+test("no text is bolder than the title of a page", () => {
+  for (const [name, html] of Object.entries(pages)) {
+    const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>")).replace(/@font-face[^}]*}/g, "");
+    const weights = [...css.matchAll(/font(?:-weight)?: (\d{3})\b/g)].map(([, weight]) => Number(weight));
+    assert.deepEqual([...new Set(weights)].sort(), [400, 500, 600], name);
+    assert.equal(weights.filter((weight) => weight === 600).length, 1, name);
+  }
 });
 
 test("the icon is 256 pixels wide, and flat", async () => {

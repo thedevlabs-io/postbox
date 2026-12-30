@@ -42,6 +42,9 @@ export interface Auth {
   headerName: string;
 }
 
+/** How often a call follows a redirect when its settings don't say it: as many as `fetch` does. */
+export const MAX_REDIRECTS = 20;
+
 /** What a call does differently. A missing field stands for the default. Since version 0.4.0. */
 export interface CallSettings {
   /** Without it, the setting `postbox.request.timeoutMs` counts. */

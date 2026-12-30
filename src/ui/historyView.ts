@@ -8,7 +8,7 @@ import { pageAssets, pageOptions } from "./webview";
 
 /** Read-only view of a stored history entry, with a one-click re-run. */
 export class HistoryView {
-  static show(entry: HistoryEntry, onRunAgain: (entry: HistoryEntry) => void): void {
+  static show(entry: HistoryEntry, onRunAgain: () => void): void {
     const panel = vscode.window.createWebviewPanel(
       "postbox.history",
       `${entry.method} ${entry.name}`,
@@ -17,9 +17,9 @@ export class HistoryView {
     );
     panel.webview.onDidReceiveMessage((raw: unknown) => {
       if (raw !== null && typeof raw === "object" && (raw as { type?: unknown }).type === "again") {
-        onRunAgain(entry);
+        onRunAgain();
       }
     });
-    panel.webview.html = historyViewHtml(pageAssets(panel.webview), entry);
+    panel.webview.html = historyViewHtml(pageAssets(panel.webview, "history"), entry);
   }
 }

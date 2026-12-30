@@ -7,7 +7,6 @@ import { applyEdits } from "../core/variableEdits";
 import type { Store } from "../storage/store";
 import { GLOBAL_SCOPE } from "../storage/store";
 import { VariablesPanel, type VariablesHost } from "../ui/variablesPanel";
-import { RequestPanel } from "../ui/requestPanel";
 
 /** The rows of the tab as they are saved: named, and without spaces around the name. */
 function named(rows: Variable[]): Variable[] {
@@ -21,24 +20,9 @@ export function variablesHost(store: Store): VariablesHost {
       ...store.spaces.map((space) => ({ id: space.id, name: space.name })),
     ],
     load: (scopeId) => store.withSecrets(scopeId),
-    save: async (scopeId, loaded, edited) => {
-      await store.setVariables(scopeId, (saved) =>
-        applyEdits(named(loaded), named(edited), saved)
-      );
-      refreshPanels(store, scopeId);
-    },
+    save: (scopeId, loaded, edited) =>
+      store.setVariables(scopeId, (saved) => applyEdits(named(loaded), named(edited), saved)),
   };
-}
-
-/**
- * Restate which variables resolve in every open request tab. Editing globals
- * affects every space, so those all refresh.
- */
-export function refreshPanels(store: Store, scopeId: string): void {
-  const affected = scopeId === GLOBAL_SCOPE ? store.spaces.map((s) => s.id) : [scopeId];
-  for (const spaceId of affected) {
-    RequestPanel.updateVariables(spaceId, store.variableNames(spaceId));
-  }
 }
 
 export function openVariables(store: Store, scopeId: string): Promise<void> {

@@ -9,7 +9,8 @@ export interface Scope {
   space: Variable[];
 }
 
-const TOKEN = /\{\{\s*([\w.-]+)\s*\}\}/g;
+/** With one group: the name. */
+export const TOKEN = /\{\{\s*([\w.-]+)\s*\}\}/g;
 
 /** Space beats global, so a space can override a shared default. */
 export function lookup(scope: Scope, key: string): string | undefined {

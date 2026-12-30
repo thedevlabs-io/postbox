@@ -11,14 +11,16 @@ import {
   type RequestDef,
   type Space,
   type Variable,
+  type View,
   type Workspace,
 } from "../core/types";
 import { stamp, takeOver, takeOverHistory } from "../core/olderVersion";
-import type { Scope } from "../core/vars";
+import { knownVariables, type KnownVariable, type Scope } from "../core/vars";
 import { Secrets } from "./secrets";
 import { SharedFile } from "./sharedFile";
 
 export const GLOBAL_SCOPE = "global";
+const VIEW = "postbox.view";
 
 export class Store {
   private readonly workspace: SharedFile<Workspace>;
@@ -132,6 +134,31 @@ export class Store {
     return request;
   }
 
+  /** The copy goes right behind the original. */
+  async duplicateRequest(id: string): Promise<RequestDef | undefined> {
+    const copyId = this.nextId("req");
+    await this.workspace.change((saved) => {
+      const at = saved.requests.findIndex((r) => r.id === id);
+      if (at < 0) {
+        return saved;
+      }
+      const original = saved.requests[at];
+      const copy = { ...structuredClone(original), id: copyId, name: `${original.name} copy` };
+      return { ...saved, requests: [...saved.requests.slice(0, at + 1), copy, ...saved.requests.slice(at + 1)] };
+    });
+    return this.request(copyId);
+  }
+
+  /** The values of the secrets go from the keychain to the keychain. */
+  async duplicateSpace(id: string): Promise<void> {
+    const original = this.space(id);
+    if (original) {
+      const variables = await this.withSecrets(id);
+      const requests = this.requestsIn(id).map(({ id: _id, spaceId: _spaceId, ...rest }) => rest);
+      await this.importSpaces([{ name: `${original.name} copy`, variables, requests }], []);
+    }
+  }
+
   /**
    * `edit` gets the request as it is saved now. If another window saved it in the
    * meantime, that version stays, and an open tab gets it through `onDidChangeElsewhere`.
@@ -182,16 +209,27 @@ export class Store {
       : (this.space(scopeId)?.variables ?? []);
   }
 
-  /** Names only, for the tabs. A value must never reach a webview that does not edit it. */
-  variableNames(spaceId: string): string[] {
-    return [...this.variablesIn(spaceId), ...this.variablesIn(GLOBAL_SCOPE)].map((v) => v.key);
+  /** For the request tabs. A secret has no value here: nothing in this reads the keychain. */
+  variablesFor(spaceId: string): KnownVariable[] {
+    return knownVariables({
+      space: this.variablesIn(spaceId),
+      globals: this.variablesIn(GLOBAL_SCOPE),
+    });
+  }
+
+  get view(): View {
+    return { beside: false, wrap: true, ...this.context.globalState.get<Partial<View>>(VIEW) };
+  }
+
+  setView(view: View): Thenable<void> {
+    return this.context.globalState.update(VIEW, view);
   }
 
   /** Save variables for a space (or the globals). `edit` gets the ones that are saved now. */
   setVariables(scopeId: string, edit: (saved: Variable[]) => Variable[]): Promise<void> {
     return this.workspace.change(async (saved) => {
       if (scopeId !== GLOBAL_SCOPE && !this.space(scopeId)) {
-        throw new Error("The space no longer exists.");
+        throw new Error("The collection no longer exists.");
       }
       const variables = await this.storeSecrets(scopeId, edit(await this.withSecrets(scopeId)));
       if (scopeId === GLOBAL_SCOPE) {
@@ -255,6 +293,12 @@ export class Store {
 
   addHistory(entry: HistoryEntry): Promise<void> {
     return this.history.change((saved) => this.newest([entry, ...saved]));
+  }
+
+  deleteHistory(id: string): Promise<void> {
+    return this.history.change((saved) =>
+      saved.some((entry) => entry.id === id) ? saved.filter((entry) => entry.id !== id) : saved
+    );
   }
 
   clearHistory(): Promise<void> {

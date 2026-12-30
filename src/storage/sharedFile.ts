@@ -13,7 +13,7 @@ export class UnreadableFile extends Error {
   ) {
     const reason = cause instanceof Error ? cause.message : String(cause);
     super(
-      `The file can't be read, so it was left as it is. Repair or remove it, then refresh the Spaces view: ${file.fsPath} (${reason})`
+      `The file can't be read, so it was left as it is. Repair or remove it, then refresh the Postbox sidebar: ${file.fsPath} (${reason})`
     );
   }
 }

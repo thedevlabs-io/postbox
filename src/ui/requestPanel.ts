@@ -1,9 +1,10 @@
 // ABOUTME: The request tab: lifecycle, message routing and the panel registry.
-// ABOUTME: Markup lives in requestPanelHtml.ts so this file stays about behaviour.
+// ABOUTME: Markup is in requestPanelHtml.ts, and what runs in the page is in src/page/request.
 
 import * as vscode from "vscode";
-import type { RequestDef, ResponseSummary } from "../core/types";
-import { METHODS } from "../core/types";
+import type { Target } from "../core/codegen";
+import type { RequestDef, ResponseSummary, View } from "../core/types";
+import type { Place, RequestPageMessage, ToRequestPage } from "./messages";
 import { requestPanelHtml } from "./requestPanelHtml";
 import { pageAssets, pageOptions } from "./webview";
 
@@ -13,14 +14,32 @@ export interface PanelCallbacks {
   /** The page changed the request. It is in `held`. */
   onChange(): void;
   onSend(request: RequestDef): void;
-  /** The target is chosen after the click, in a quick pick. */
-  onCodegen(request: RequestDef): void;
+  onCancel(): void;
+  onRename(name: string): void;
+  onCodegen(request: RequestDef, target: Target): void;
   onCopyResponse(text: string): void;
+  onSaveResponse(answer: ReceivedAnswer): void;
   onEditVariables(spaceId: string): void;
+  onView(view: View): void;
+}
+
+/** The last answer as it came, for a file. It stays in memory, and only while the tab is open. */
+export interface ReceivedAnswer {
+  bytes: Buffer;
+  /** Writes {{name}} for each secret that the call was sent with. */
+  scrub: (text: string) => string;
+  headers: [string, string][];
 }
 
 export class RequestPanel {
   private static readonly open = new Map<string, RequestPanel>();
+  private static readonly activeChanged = new vscode.EventEmitter<string | undefined>();
+  /** The id of the request in the tab that is in front, for the sidebar. */
+  static readonly onDidChangeActive = RequestPanel.activeChanged.event;
+
+  private answer: ReceivedAnswer | undefined;
+  /** The last place that the page was told, so that it is told only changes. */
+  private told = "";
 
   private constructor(
     private readonly panel: vscode.WebviewPanel,
@@ -43,75 +62,104 @@ export class RequestPanel {
     );
     const wrapper = new RequestPanel(panel, request);
     RequestPanel.open.set(request.id, wrapper);
-    panel.onDidDispose(() => RequestPanel.open.delete(request.id));
+    panel.onDidDispose(() => {
+      RequestPanel.open.delete(request.id);
+      RequestPanel.activeChanged.fire(RequestPanel.activeId);
+    });
+    panel.onDidChangeViewState(() => RequestPanel.activeChanged.fire(RequestPanel.activeId));
 
-    panel.webview.html = requestPanelHtml(pageAssets(panel.webview));
+    panel.webview.html = requestPanelHtml(pageAssets(panel.webview, "request"));
     panel.webview.onDidReceiveMessage((raw: unknown) => {
-      if (raw === null || typeof raw !== "object") {
-        return;
-      }
-      const msg = raw as {
-        type?: unknown;
-        request?: unknown;
-        spaceId?: unknown;
-        text?: unknown;
-      };
-      const incoming = msg.request as RequestDef | undefined;
-      if (msg.type === "ready") {
-        callbacks.onReady();
-      } else if (msg.type === "change" && incoming) {
-        wrapper.held = incoming;
-        callbacks.onChange();
-      } else if (msg.type === "send" && incoming) {
-        wrapper.held = incoming;
-        callbacks.onSend(incoming);
-      } else if (msg.type === "codegen" && incoming) {
-        callbacks.onCodegen(incoming);
-      } else if (msg.type === "copyResponse") {
-        callbacks.onCopyResponse(String(msg.text));
-      } else if (msg.type === "variables") {
-        callbacks.onEditVariables(String(msg.spaceId));
+      if (raw !== null && typeof raw === "object") {
+        wrapper.receive(raw as RequestPageMessage, callbacks);
       }
     });
+    RequestPanel.activeChanged.fire(request.id);
     return wrapper;
+  }
+
+  private receive(message: RequestPageMessage, callbacks: PanelCallbacks): void {
+    switch (message.type) {
+      case "ready":
+        return callbacks.onReady();
+      case "change":
+        this.held = message.request;
+        return callbacks.onChange();
+      case "send":
+        this.held = message.request;
+        return callbacks.onSend(message.request);
+      case "cancel":
+        return callbacks.onCancel();
+      case "rename":
+        return callbacks.onRename(String(message.name));
+      case "codegen":
+        return callbacks.onCodegen(message.request, message.target);
+      case "copyResponse":
+        return callbacks.onCopyResponse(String(message.text));
+      case "saveResponse":
+        return this.answer && callbacks.onSaveResponse(this.answer);
+      case "variables":
+        return callbacks.onEditVariables(this.held.spaceId);
+      case "view":
+        return callbacks.onView({ beside: message.view.beside, wrap: message.view.wrap });
+    }
   }
 
   static close(requestId: string): void {
     RequestPanel.open.get(requestId)?.panel.dispose();
   }
 
+  static get(requestId: string): RequestPanel | undefined {
+    return RequestPanel.open.get(requestId);
+  }
+
+  static get activeId(): string | undefined {
+    return [...RequestPanel.open].find(([, { panel }]) => panel.active)?.[0];
+  }
+
+  static each(work: (panel: RequestPanel) => void): void {
+    RequestPanel.open.forEach(work);
+  }
+
+  private post(message: ToRequestPage): void {
+    void this.panel.webview.postMessage(message);
+  }
+
   retitle(name: string): void {
     this.panel.title = name;
   }
 
-  /** `variables` is names only — a value must never reach a webview. */
-  load(request: RequestDef, variables: string[]): void {
+  load(request: RequestDef, place: Place, view: View, timeoutMs: number): void {
     this.held = request;
-    void this.panel.webview.postMessage({ type: "load", request, methods: METHODS, variables });
+    this.told = JSON.stringify(place);
+    this.post({ type: "load", request, place, view, timeoutMs });
   }
 
-  /** Push a fresh variable list after the user edits them, so the chips restate. */
-  static updateVariables(spaceId: string, variables: string[]): void {
-    for (const panel of RequestPanel.open.values()) {
-      if (panel.held.spaceId === spaceId) {
-        void panel.panel.webview.postMessage({ type: "variables", variables });
-      }
+  /** Where the request is, and what its variables stand for by now. */
+  restate(place: Place): void {
+    const text = JSON.stringify(place);
+    if (text !== this.told) {
+      this.told = text;
+      this.post({ type: "place", place });
     }
   }
 
-  pending(): void {
-    void this.panel.webview.postMessage({ type: "pending" });
+  saved(isSaved: boolean): void {
+    this.post({ type: "saved", isSaved });
   }
 
-  respond(response: ResponseSummary, missing: string[]): void {
-    void this.panel.webview.postMessage({ type: "response", response, missing });
+  pending(): void {
+    this.answer = undefined;
+    this.post({ type: "pending" });
+  }
+
+  respond(response: ResponseSummary, missing: string[], file: Omit<ReceivedAnswer, "headers">): void {
+    this.answer = { ...file, headers: response.headers };
+    this.post({ type: "response", response, missing });
   }
 
   fail(message: string): void {
-    void this.panel.webview.postMessage({ type: "failed", message });
-  }
-
-  static get(requestId: string): RequestPanel | undefined {
-    return RequestPanel.open.get(requestId);
+    this.answer = undefined;
+    this.post({ type: "failed", message });
   }
 }

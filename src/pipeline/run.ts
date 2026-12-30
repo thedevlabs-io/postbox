@@ -3,7 +3,7 @@
 
 import * as vscode from "vscode";
 import { buildPair } from "../core/request";
-import { failureOf, send } from "../core/send";
+import { failureOf, send, sendOptions } from "../core/send";
 import { redactor } from "../core/redact";
 import type { HistoryEntry, RequestDef, ResponseSummary } from "../core/types";
 import type { Store } from "../storage/store";
@@ -15,6 +15,30 @@ function scrubbed(response: ResponseSummary, scrub: (text: string) => string): R
   return JSON.parse(JSON.stringify(response), (_field, value: unknown) =>
     typeof value === "string" ? scrub(value) : value
   ) as ResponseSummary;
+}
+
+/** The calls that are on their way, by the id of their request. */
+const running = new Map<string, Set<AbortController>>();
+
+export function cancelRequest(requestId: string): void {
+  running.get(requestId)?.forEach((call) => call.abort());
+}
+
+/** Takes the call off the list when it is over. */
+function started(requestId: string): { call: AbortController; over: () => void } {
+  const calls = running.get(requestId) ?? new Set();
+  running.set(requestId, calls);
+  const call = new AbortController();
+  calls.add(call);
+  return {
+    call,
+    over: () => {
+      calls.delete(call);
+      if (calls.size === 0) {
+        running.delete(requestId);
+      }
+    },
+  };
 }
 
 export async function runRequest(store: Store, request: RequestDef): Promise<void> {
@@ -49,7 +73,12 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
 
   openTab()?.pending();
   const config = vscode.workspace.getConfiguration();
-  const timeoutMs = config.get<number>("postbox.request.timeoutMs", 30000);
+  const { call, over } = started(request.id);
+  const options = sendOptions(
+    request.settings,
+    config.get<number>("postbox.request.timeoutMs", 30000),
+    call.signal
+  );
   const keepBody = config.get<boolean>("postbox.history.storeResponseBodies", true);
 
   const scrub = redactor(scope);
@@ -67,10 +96,10 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
   };
 
   try {
-    const response = await send(live, credentials, timeoutMs);
+    const { summary: response, bytes } = await send(live, credentials, options);
     // The panel shows the real response; only the stored copy is scrubbed, since
     // a response can echo back a secret we sent.
-    openTab()?.respond(response, live.missing);
+    openTab()?.respond(response, live.missing, { bytes, scrub });
     const kept: ResponseSummary = {
       ...response,
       body: keepBody ? response.body : "",
@@ -80,11 +109,13 @@ export async function runRequest(store: Store, request: RequestDef): Promise<voi
     };
     entry.response = scrubbed(kept, scrub);
   } catch (err) {
-    const failure = failureOf(err, timeoutMs);
+    const failure = failureOf(err, options.timeoutMs, call.signal.aborted);
     // An error can quote a header with its value.
     const message = scrub(failure.message);
     report(message);
     entry.error = secretAddress ? failure.code : message;
+  } finally {
+    over();
   }
   await store
     .addHistory(entry)
