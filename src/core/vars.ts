@@ -64,6 +64,31 @@ export function maskSecrets(scope: Scope): Scope {
   return { globals: mask(scope.globals), space: mask(scope.space) };
 }
 
+/** A variable as a request tab may know it. */
+export interface KnownVariable {
+  name: string;
+  isGlobal: boolean;
+  isSecret: boolean;
+  /** Missing for a secret: a request tab never gets the value of one. */
+  value?: string;
+}
+
+/** What each name resolves to in this scope. */
+export function knownVariables({ space, globals }: Scope): KnownVariable[] {
+  const all = [
+    ...space.map((variable) => ({ variable, isGlobal: false })),
+    ...globals.map((variable) => ({ variable, isGlobal: true })),
+  ];
+  return all
+    .filter(({ variable }, i) => all.findIndex((one) => one.variable.key === variable.key) === i)
+    .map(({ variable: { key, value, secret }, isGlobal }) => ({
+      name: key,
+      isGlobal,
+      isSecret: secret,
+      ...(secret ? {} : { value }),
+    }));
+}
+
 export function withoutVariables(text: string): string {
   return text.replace(TOKEN, "");
 }

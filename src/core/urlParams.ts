@@ -1,6 +1,7 @@
 // ABOUTME: Two-way conversion between a URL's query string and the params table.
 // ABOUTME: Rows keep what was typed, so {{placeholders}} survive. Only `encodeOnce` writes what is sent.
 
+import { withDescriptions } from "./bulkEdit";
 import type { KeyValue } from "./types";
 
 export interface SplitUrl {
@@ -77,5 +78,6 @@ export function rowText(text: string): string {
  */
 export function mergeFromUrl(existing: KeyValue[], fromUrl: KeyValue[]): KeyValue[] {
   const kept = existing.filter((row) => !row.enabled || row.key.trim() === "");
-  return [...fromUrl, ...kept];
+  const replaced = existing.filter((row) => !kept.includes(row));
+  return [...withDescriptions(replaced, fromUrl), ...kept];
 }

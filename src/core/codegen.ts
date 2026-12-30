@@ -6,12 +6,6 @@ import { basicWithPlaceholder } from "./vars";
 
 export type Target = "curl" | "fetch" | "axios";
 
-export const TARGETS: { id: Target; label: string }[] = [
-  { id: "curl", label: "curl" },
-  { id: "fetch", label: "JavaScript — fetch" },
-  { id: "axios", label: "JavaScript — axios" },
-];
-
 function shellQuote(value: string): string {
   return `'${value.split("'").join(`'\\''`)}'`;
 }

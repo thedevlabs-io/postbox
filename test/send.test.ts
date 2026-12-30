@@ -7,13 +7,17 @@ import { once } from "node:events";
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { text } from "node:stream/consumers";
+import type { CallSettings } from "../src/core/types";
 import type { Credentials } from "../src/core/request";
-import { failureOf, send } from "../src/core/send";
+import { CANCELLED, failureOf, MAX_STORED_BODY, send, sendOptions } from "../src/core/send";
 
 const nothing: Credentials = { headers: new Set(), body: false };
 
+const options = (settings?: CallSettings, cancelled = new AbortController().signal) =>
+  sendOptions(settings, 1000, cancelled);
+
 const failureAt = async (url: string) =>
-  send({ method: "GET", url, headers: [], missing: [] }, nothing, 1000).then(
+  send({ method: "GET", url, headers: [], missing: [] }, nothing, options()).then(
     () => assert.fail("the call went through"),
     (err: unknown) => failureOf(err, 1000)
   );
@@ -64,8 +68,8 @@ async function serve(): Promise<{ origin: string; received: Received[] }> {
 const go = (origin: string, status: number, to: string): string =>
   `${origin}/go/${status}?${encodeURIComponent(to)}`;
 
-const call = (url: string) =>
-  send(
+const call = async (url: string, settings?: CallSettings, cancelled?: AbortSignal) => {
+  const { summary } = await send(
     {
       method: "POST",
       url,
@@ -74,8 +78,10 @@ const call = (url: string) =>
       missing: [],
     },
     { headers: new Set(["authorization"]), body: true },
-    2000
+    options(settings, cancelled)
   );
+  return summary;
+};
 
 test("an address in an answer that is no redirect is not followed", async () => {
   const { origin, received } = await serve();
@@ -117,4 +123,47 @@ test("a redirect without an address is the answer, and one in circles is a failu
   const { origin } = await serve();
   assert.equal((await call(`${origin}/go/302?`)).status, 302);
   await assert.rejects(call(go(origin, 302, "#")), /redirect count exceeded/);
+});
+
+test("a request can stop at the redirect, or after a number of them", async () => {
+  const { origin, received } = await serve();
+  assert.equal((await call(go(origin, 307, "/end"), { followRedirects: false })).status, 307);
+  assert.equal(received.length, 1);
+  const twice = go(origin, 307, go(origin, 307, "/end"));
+  await assert.rejects(call(twice, { maxRedirects: 1 }), /redirect count exceeded/);
+  assert.equal((await call(twice, { maxRedirects: 2 })).status, 200);
+});
+
+test("the settings of a request win over the defaults, and nonsense in a file does not", () => {
+  const { signal } = new AbortController();
+  const of = (settings?: unknown) => sendOptions(settings as CallSettings, 30000, signal);
+  const defaults = { timeoutMs: 30000, followRedirects: true, maxRedirects: 20, cancelled: signal };
+  assert.deepEqual(of(), defaults);
+  assert.deepEqual(of({ timeoutMs: "5", maxRedirects: -1, followRedirects: null }), defaults);
+  assert.equal(of({ timeoutMs: 1e12 }).timeoutMs, 2 ** 31 - 1);
+});
+
+test("a cancelled call ends at once and says so", async () => {
+  const silent = createServer(() => undefined).listen(0, "127.0.0.1");
+  servers.push(silent);
+  await once(silent, "listening");
+  const controller = new AbortController();
+  const url = `http://127.0.0.1:${(silent.address() as AddressInfo).port}`;
+  const failure = call(url, undefined, controller.signal).then(
+    () => assert.fail("the call went through"),
+    (err: unknown) => failureOf(err, 1000, controller.signal.aborted)
+  );
+  controller.abort();
+  assert.equal((await failure).message, CANCELLED);
+});
+
+test("a file gets every byte, and the tab a readable part", async () => {
+  const body = Buffer.concat([Buffer.alloc(MAX_STORED_BODY, "a"), Buffer.from([0xff, 0xfe, 0])]);
+  const server = createServer((_request, response) => response.end(body)).listen(0, "127.0.0.1");
+  servers.push(server);
+  await once(server, "listening");
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const { summary, bytes } = await send({ method: "GET", url, headers: [], missing: [] }, nothing, options());
+  assert.ok(bytes.equals(body));
+  assert.deepEqual([summary.body.length, summary.bodyTruncated, summary.sizeBytes], [MAX_STORED_BODY, true, body.length]);
 });

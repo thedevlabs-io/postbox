@@ -182,3 +182,24 @@ export function redactor(scope: Scope): (text: string) => string {
     return out + text.slice(done);
   };
 }
+
+/** Enough for a long key in the longest encoding, which stands on the border of two parts. */
+const OVERLAP = 64 * 1024;
+const PART = 1024 * 1024;
+
+/**
+ * The same for a file. Each byte becomes one character and back again, so everything that
+ * is no secret stays as it came, also in a picture. The same buffer means that nothing was
+ * found. A big one is searched in parts, because most answers hold no secret.
+ */
+export async function redactBytes(bytes: Buffer, redact: (text: string) => string): Promise<Buffer> {
+  for (let at = 0; at < bytes.length; at += PART) {
+    const text = bytes.toString("latin1", at, at + PART + OVERLAP);
+    if (redact(text) !== text) {
+      return Buffer.from(redact(bytes.toString("latin1")), "latin1");
+    }
+    // The other extensions of the window run in the same process.
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  return bytes;
+}
